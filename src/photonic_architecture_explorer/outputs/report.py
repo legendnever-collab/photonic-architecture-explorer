@@ -1,0 +1,185 @@
+"""P5: self-contained candidate report (one HTML file, printable to PDF from the browser).
+
+Summary, structures compared, candidates, the selected candidate's parts, alignment and tolerances, figures and the
+dimensioned drawing, guidance, assumptions and what is not computed. Fonts: Arial Narrow for Latin text and
+Malgun Gothic for Hangul; white background; tables stay tables.
+"""
+
+from __future__ import annotations
+
+import math
+from html import escape
+
+from .assembly import Assembly, interferences
+from .drawing import HEAD, parts_rows
+
+CSS = """
+@page { size: A4; margin: 14mm 12mm; }
+body { font-family: "Arial Narrow", Arial, "Malgun Gothic", "맑은 고딕", sans-serif; background: #fff; color: #111;
+       font-size: 10.5pt; line-height: 1.35; margin: 0 auto; max-width: 1080px; padding: 18px; }
+h1 { font-size: 17pt; margin: 0 0 4px; } h2 { font-size: 13pt; margin: 22px 0 6px; border-bottom: 1.5px solid #111; padding-bottom: 2px; }
+h3 { font-size: 11pt; margin: 14px 0 4px; }
+table { border-collapse: collapse; width: 100%; margin: 4px 0 8px; font-size: 9.5pt; }
+th, td { border: 0.6px solid #555; padding: 3px 5px; text-align: left; vertical-align: top; }
+th { background: #f0f0f0; font-weight: 700; } td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.meta { color: #444; font-size: 9.5pt; } .warn { color: #8a1c00; } .ok { color: #0b5d1e; }
+.fig { break-inside: avoid; margin: 8px 0 14px; text-align: center; } .fig svg { width: 100%; height: auto; border: 0.6px solid #999; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } ul { margin: 4px 0 8px 18px; padding: 0; }
+.kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+.kpi div { border: 0.6px solid #555; padding: 5px 7px; } .kpi b { display: block; font-size: 14pt; }
+"""
+
+FAMILY_KO = {
+    'exact': '두 반사면(정해)', 'near_match': '두 반사면(Near-match)', 'two_reflector': '두 반사면',
+    'lens_two_reflector': 'Micro-lens + 두 반사면', 'direct_free': '직결(소자 없음)', 'direct_lens_pair': '직결 Lens 쌍',
+    'single_reflector': '반사면 1개', 'lens_single_reflector': 'Lens + 반사면 1개', 'three_reflector': '반사면 3개',
+    'lens_three_reflector': 'Lens + 반사면 3개',
+}
+
+
+TOLERANCE_KO = {
+    'mirror_translation_um': ('반사면 위치', 'µm'), 'mirror_rotation_mrad': ('반사면 기울기', 'mrad'),
+    'lens_translation_um': ('Lens 편심', 'µm'), 'lens_axial_um': ('Lens 축 방향', 'µm'),
+    'lens_rotation_mrad': ('Lens 기울기', 'mrad'), 'bond_translation_um': ('고정 시 이동(위치)', 'µm'),
+    'bond_rotation_mrad': ('고정 시 이동(기울기)', 'mrad'),
+}
+
+
+def _n(x, digits=4):
+    if x is None or (isinstance(x, float) and not math.isfinite(x)):
+        return '—'
+    return f'{x:.{digits}f}'
+
+
+def _db(eta):
+    return '—' if not eta else f'{-10 * math.log10(max(eta, 1e-300)):.3f}'
+
+
+def _final(c):
+    m = c.get('metrics', {})
+    for key in ('corrected_nonparaxial_overlap', 'nonparaxial_overlap'):
+        if m.get(key) is not None:
+            return m[key]
+    return m.get('normalized_mode_overlap')
+
+
+def _table(head, rows, numeric=()):
+    out = ['<table><tr>' + ''.join(f'<th>{escape(h)}</th>' for h in head) + '</tr>']
+    for row in rows:
+        out.append('<tr>' + ''.join(f'<td class="num">{escape(str(v))}</td>' if i in numeric else f'<td>{escape(str(v))}</td>'
+                                    for i, v in enumerate(row)) + '</tr>')
+    return ''.join(out) + '</table>'
+
+
+def _numeral_map(asm):
+    return {p.key: p.numeral for p in asm.parts}
+
+
+def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
+    c = asm.candidate
+    m = c.get('metrics', {})
+    final = _final(c)
+    numerals = _numeral_map(asm)
+    h = [f'<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>{escape(asm.title)} — 후보 보고서</title>'
+         f'<style>{CSS}</style></head><body>']
+    h.append(f'<h1>{escape(asm.title)}</h1>')
+    h.append(f'<div class="meta">후보 보고서 · Photonic Architecture Explorer {escape(version)} · {escape(date)} · '
+             f'결과 {escape(result.get("schema", ""))} · 문서 SHA-256 {escape(str(result.get("document_sha256", ""))[:16])}…</div>')
+    h.append('<div class="kpi">'
+             f'<div>상태<b class="{"ok" if result.get("status") == "Computed" else "warn"}">{escape(result.get("status", ""))}</b></div>'
+             f'<div>선택 구조<b>{escape(FAMILY_KO.get(c.get("family"), c.get("family", "")))}</b></div>'
+             f'<div>최종 η (Scalar overlap)<b>{_n(final)}</b></div>'
+             f'<div>Mode mismatch 손실<b>{_db(final)} dB</b></div></div>')
+    h.append(f'<p>{escape(result.get("reason") or "")}</p>')
+
+    h.append('<h2>1. 비교한 구조</h2>')
+    rows = []
+    for f in result.get('families') or []:
+        rows.append(['● ' if f.get('selected') else '', f.get('label', f['key']), f.get('elements', ''), f.get('status', ''),
+                     f.get('count', ''), _n(f.get('best_eta')), _n(f.get('lens_decenter_1db_um'), 2),
+                     '—' if f.get('passive_yield_1db') is None else f'{100 * f["passive_yield_1db"]:.1f} %',
+                     _n(f.get('active_p90_db'), 3), f.get('why') or f.get('reason') or ''])
+    h.append(_table(['선택', '구조', '소자 수', '상태', '후보 수', '최고 η', 'Lens 1 dB 편심 [µm]', 'Passive 1 dB 수율',
+                     'Active p90 [dB]', '사유'], rows, numeric=(2, 4, 5, 6, 7, 8)))
+
+    h.append('<h2>2. 후보</h2>')
+    rows = []
+    for k in result.get('candidates') or []:
+        km = k.get('metrics', {})
+        rows.append(['● ' if k['id'] == c['id'] else '', k.get('rank', ''), k['id'], FAMILY_KO.get(k.get('family'), k.get('family')),
+                     _n(km.get('normalized_mode_overlap')), _n(km.get('nonparaxial_overlap')), _n(_final(k)),
+                     _n(km.get('total_path_mm'), 3), _n(km.get('max_3w_footprint_curvature'), 3),
+                     ', '.join(f'{a:.1f}' for a in km.get('incidence_deg') or []) or '—'])
+    h.append(_table(['선택', '순위', 'ID', '구조', 'η 근축', 'η 비근축', '최종 η', '광로 [mm]', '3w·|κ|', '입사각 [°]'],
+                    rows, numeric=(1, 4, 5, 6, 7, 8)))
+
+    h.append(f'<h2>3. 선택 후보 구성 — {escape(c["id"])}</h2>')
+    h.append(_table(HEAD, parts_rows(asm)))
+    clash = interferences(asm)
+    if clash:
+        h.append('<ul>' + ''.join(
+            f'<li class="{"warn" if kind == "lit" else ""}">반사면 {a}–{b} Patch 교차: '
+            + ('빛 닿는 영역 밖 — 교선을 따라 절단하거나 일체형으로 제작' if kind == 'trim' else '빛 닿는 영역을 지남 — 재검토 필요')
+            + '</li>' for a, b, kind in clash) + '</ul>')
+    detail = [['광로 전체 길이', f'{_n(m.get("total_path_mm"), 3)} mm'],
+              ['최대 Beam 반경(투영)', f'{_n(m.get("max_projected_beam_radius_um"), 1)} µm'],
+              ['3w·|κ| (Guard 0.15)', _n(m.get('max_3w_footprint_curvature'), 3)],
+              ['비근축 검산', (c.get('nonparaxial_check') or {}).get('method', '—')]]
+    for chk in c.get('lens_checks') or []:
+        detail.append(['Lens 검산', f'방향 오차 ≤ {chk.get("max_direction_rad", 0) * 1e3:.3f} mrad, '
+                                     f'유효 반경 {chk.get("clear_radius_m", 0) * 1e6:.1f} µm'])
+    h.append(_table(['항목', '값'], detail))
+
+    a = c.get('alignment')
+    pose = c.get('lens_pose')
+    if a or pose:
+        h.append('<h2>4. 정렬과 공차 (가정 공차)</h2>')
+    if pose:
+        rows = [[f'{numerals.get(l["id"], "")} ({l["id"]})', _n(l.get('decenter_1db_um'), 2), _n(l.get('axial_1db_um'), 2),
+                 _n(l.get('tilt_1db_mrad'), 1), _n(l.get('decenter_loss_db'), 3)] for l in pose.get('lenses', [])]
+        h.append('<h3>Lens 1 dB 허용치</h3>' + _table(['Lens', '편심 [µm]', '축 방향 [µm]', '기울기 [mrad]', '±1 µm 편심 손실 [dB]'],
+                                                    rows, numeric=(1, 2, 3, 4)))
+    if a:
+        tol = a.get('tolerances', {})
+        h.append('<h3>가정 공차 (± 균일 분포)</h3>' + _table(
+            ['항목', '값', '단위'], [[*TOLERANCE_KO.get(k, (k, ''))[:1], v, TOLERANCE_KO.get(k, (k, ''))[1]] for k, v in tol.items()],
+            numeric=(1,)))
+        p = a.get('passive', {})
+        rows = [['Passive (조립만)', _n(p.get('median_db'), 3), _n(p.get('p90_db'), 3), _n(p.get('p99_db'), 3),
+                 f'{100 * p.get("yield_1db", 0):.1f} %', '—']]
+        for act in a.get('active') or []:
+            rows.append([f'Active: {numerals.get(act["body"], "")} ({act["body"]}) {act["dofs"]}', _n(act.get('median_db'), 3),
+                         _n(act.get('p90_db'), 3), _n(act.get('p99_db'), 3), f'{100 * act.get("yield_1db", 0):.1f} %',
+                         ', '.join(f'{t:.1f}' for t in act.get('max_travel') or []) + f' {act.get("travel_unit", "").replace("um", "µm")}'
+                         + ('' if act.get('practical', True) else ' (범위 초과)')])
+        h.append(f'<h3>Monte Carlo ({a.get("samples")} 회, {escape(a.get("distribution", ""))})</h3>'
+                 + _table(['조건', '중앙값 [dB]', 'p90 [dB]', 'p99 [dB]', '1 dB 이내', '최대 보정 이동'], rows, numeric=(1, 2, 3, 4)))
+        worst = sorted(a.get('single') or [], key=lambda x: -x.get('loss_db', 0))[:8]
+        h.append('<h3>단일 오차 민감도 (손실 큰 순)</h3>' + _table(
+            ['부품', '자유도', '오차', '손실 [dB]'],
+            [[f'{numerals.get(s["body"], "")} ({s["body"]})', s['dof'], f'{s["tolerance"]} {s["unit"].replace("um", "µm")}',
+              _n(s['loss_db'], 3)] for s in worst],
+            numeric=(3,)))
+        h.append(f'<p class="meta">모델: {escape(a.get("model", ""))}</p>')
+
+    h.append('<h2>5. 도면</h2>')
+    for name, svg in figures:
+        h.append(f'<div class="fig">{svg}</div>')
+    h.append(f'<div class="fig">{drawing_svg}</div>')
+
+    guidance = result.get('guidance') or []
+    if guidance:
+        h.append('<h2>6. 해석과 안내</h2><ul>' + ''.join(f'<li>[{escape(g.get("phase", ""))}] {escape(g.get("message", ""))}</li>'
+                                                     for g in guidance) + '</ul>')
+    h.append('<h2>7. 가정과 계산하지 않은 것</h2>')
+    rows = []
+    for name, port in asm.document['ports'].items():
+        for what, ev in (port.get('evidence') or {}).items():
+            rows.append([name, what, ev.get('provenance', ''), ev.get('source', '')])
+    if rows:
+        h.append('<h3>입력 근거</h3>' + _table(['Port', '항목', '구분', '출처'], rows))
+    h.append('<h3>한계</h3><ul>' + ''.join(f'<li>{escape(x)}</li>' for x in result.get('limitations') or []) + '</ul>')
+    h.append('<h3>계산하지 않은 것</h3><ul>' + ''.join(f'<li>{escape(x)}</li>' for x in result.get('uncomputed') or []) + '</ul>')
+    h.append('<p class="meta">η는 Scalar Mode Overlap이며 Total Coupling이 아니다. 형상은 개념 설계이며 특허성·FTO는 판단하지 않는다.</p>')
+    h.append('</body></html>')
+    return ''.join(h)

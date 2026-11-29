@@ -298,7 +298,7 @@ def port_bodies(document):
         out.append(PortBody(name.capitalize(), kind, tuple(v * 1e-3 for v in port['position_mm']),
                             tuple(v * sign for v in d), tuple(t_axis), tuple(s_axis),
                             radius=spec.get('diameter_um', FIBER_DIAMETER_UM) * 0.5e-6,
-                            half_t=spec.get('width_um', 0.0) * 0.5e-6, half_s=spec.get('height_um', 0.0) * 0.5e-6,
+                            half_t=spec.get('height_um', 0.0) * 0.5e-6, half_s=spec.get('width_um', 0.0) * 0.5e-6,
                             length=spec['length_mm'] * 1e-3 if spec.get('length_mm') else None))
     return tuple(out)
 

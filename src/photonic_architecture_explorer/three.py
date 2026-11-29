@@ -82,6 +82,59 @@ def _reject(reason):
     REJECTS[reason] += 1
 
 
+def _patch_grid(mirror, sagittal, n=13):
+    """(n, n, 3) points of a reflector patch (local quadratic surface) and its (t, s, normal) frame."""
+    import numpy as np
+    normal = np.asarray(mirror.normal)
+    s_axis = np.asarray(sagittal) - normal * np.dot(sagittal, normal)
+    s_axis /= np.linalg.norm(s_axis)
+    t_axis = np.cross(s_axis, normal)
+    u = np.linspace(-mirror.half_aperture[0], mirror.half_aperture[0], n)
+    w = np.linspace(-mirror.half_aperture[1], mirror.half_aperture[1], n)
+    U, V = np.meshgrid(u, w, indexing='ij')
+    sag = 0.5 * (mirror.curvatures[0] * U ** 2 + mirror.curvatures[1] * V ** 2)
+    grid = np.asarray(mirror.vertex) + U[..., None] * t_axis + V[..., None] * s_axis + sag[..., None] * normal
+    return grid, (t_axis, s_axis, normal)
+
+
+def patches_cross_lit(mirrors, sagittal):
+    """P5 finding: True when two reflector patches cut through each other inside a lit area (TAIL × footprint).
+
+    Crossings outside the lit areas only need trimming (or one-piece parts) and are allowed.
+    """
+    import numpy as np
+    frames = [_patch_grid(m, sagittal) for m in mirrors]
+
+    def local(k, pts):
+        t, s_ax, n = frames[k][1]
+        d = pts - np.asarray(mirrors[k].vertex)
+        lt, ls = d @ t, d @ s_ax
+        return lt, ls, d @ n - 0.5 * (mirrors[k].curvatures[0] * lt ** 2 + mirrors[k].curvatures[1] * ls ** 2)
+
+    def lit(k, pts):
+        lt, ls, _ = local(k, pts)
+        ht, hs = (h * TAIL / APERTURE_FACTOR for h in mirrors[k].half_aperture)
+        return (lt / ht) ** 2 + (ls / hs) ** 2 <= 1.0
+
+    for i in range(len(mirrors)):
+        for j in range(len(mirrors)):
+            if i == j:
+                continue
+            grid = frames[j][0]
+            lt, ls, gap = local(i, grid.reshape(-1, 3))
+            lt, ls, gap = (x.reshape(grid.shape[:2]) for x in (lt, ls, gap))
+            inside = (np.abs(lt) <= mirrors[i].half_aperture[0]) & (np.abs(ls) <= mirrors[i].half_aperture[1])
+            for g0, g1, p0, p1, ok in ((gap[:-1], gap[1:], grid[:-1], grid[1:], inside[:-1] & inside[1:]),
+                                       (gap[:, :-1], gap[:, 1:], grid[:, :-1], grid[:, 1:], inside[:, :-1] & inside[:, 1:])):
+                hit = ok & (g0 * g1 < 0)
+                if hit.any():
+                    f = (g0 / (g0 - g1))[hit][:, None]
+                    pts = p0[hit] + f * (p1[hit] - p0[hit])
+                    if lit(i, pts).any() or lit(j, pts).any():
+                        return True
+    return False
+
+
 def evaluate(ports, constraints, a, c, p2, lam_n):
     """All exact branches for one (a, c, M2); list of (metrics, mirrors, vertices) that pass."""
     from .geometry import patch_intersections
@@ -159,6 +212,9 @@ def evaluate(ports, constraints, a, c, p2, lam_n):
                     break
             if blocked:
                 _reject('beam clips a reflector')
+                continue
+            if patches_cross_lit(mirrors, s.sagittal):
+                _reject('reflector patches cross inside a lit area')
                 continue
             violation = constraint_violation(ports, constraints, list(vertices), mirrors)
             if violation:

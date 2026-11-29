@@ -16,6 +16,8 @@ const openButton = el('button', {}, '열기');
 const exportDoc = el('button', { title: 'pae.design/1' }, '입력 JSON');
 const exportResult = el('button', { title: 'pae.result/1' }, '결과 JSON');
 const exportSvg = el('button', { title: '현재 2D 도면' }, '도면 SVG');
+const exportBundle = el('button', { id: 'export-bundle', title: '선택한 후보의 특허 도면·치수 도면·보고서·3D 모델(glTF/STL) ZIP' },
+  '설계 산출물') as HTMLButtonElement;
 const title = el('div', { class: 'doc-title' });
 
 const left = el('aside', { class: 'left' });
@@ -27,7 +29,7 @@ const tools = el('div', { class: 'viewer-tools' });
 
 app.append(
   el('header', {}, el('div', { class: 'brand' }, 'Photonic Architecture Explorer'), scenarioSelect, title,
-    el('div', { class: 'spacer' }), designButton, openButton, openInput, el('span', { class: 'sep' }), exportDoc, exportResult, exportSvg),
+    el('div', { class: 'spacer' }), designButton, openButton, openInput, el('span', { class: 'sep' }), exportDoc, exportResult, exportSvg, exportBundle),
   el('main', {}, left, el('section', { class: 'center' }, el('div', { class: 'viewer-wrap' }, viewerBox, tools), tabs, drawingsBox), right),
 );
 
@@ -119,6 +121,27 @@ exportResult.addEventListener('click', () => {
   else store.set({ error: '현재 입력에 대한 Design 결과가 없습니다' });
 });
 exportSvg.addEventListener('click', () => drawings.exportSvg());
+exportBundle.addEventListener('click', async () => {
+  const result = store.currentResult;
+  if (!result || !result.candidates?.length) {
+    store.set({ error: '내보낼 후보가 없습니다. 먼저 Design을 실행하세요' });
+    return;
+  }
+  const label = exportBundle.textContent;
+  exportBundle.disabled = true;
+  exportBundle.textContent = '만드는 중…';
+  try {
+    const candidate = store.selectedCandidate?.id ?? result.selected_candidate_id ?? result.candidates[0].id;
+    const { name, blob } = await api.exportBundle(store.state.doc, result, candidate);
+    download(name, blob, 'application/zip');
+    exportBundle.dataset.last = name;
+  } catch (e) {
+    store.set({ error: `산출물을 만들 수 없습니다: ${e instanceof Error ? e.message : e}` });
+  } finally {
+    exportBundle.disabled = false;
+    exportBundle.textContent = label;
+  }
+});
 
 (async () => {
   const [presets, scenarios] = await Promise.all([api.presets(), api.scenarios()]);
