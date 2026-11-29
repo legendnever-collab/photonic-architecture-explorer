@@ -74,6 +74,9 @@ Glass 안에서는 발산각이 1/n로 줄어든다. 반사면은 Glass 안(상�
 U자처럼 되돌아가는 배치는 Lens + 두 반사면 또는 반사면 3개(가운데는 평면)다. 반사면 3개는 더 단순한 구조가 모두 안 될 때만 계산해 1~2분 걸린다.
 두 반사면이 곡률 Guard에 막히면 Port 앞 Lens를 붙여 다시 계산한다.
 
+**타원 Mode 직결(P4d)**: 한 Port가 타원 Mode(예: 1.5 × 3.5 µm Laser)이고 두 Port가 한 직선 위에 있으면, 직결 Lens 쌍 사이에 Cylindrical Lens 2개를 넣은 구조도 계산합니다.
+Family 비교 표에 "직결 Lens 쌍 + Cylindrical 2개"로 나오고, Lens 상세 표에 C1·C2(한 축만 굴절)가 보입니다. 3 mm 간격 예(T7)에서 0.992, 2 mm에서는 0.944입니다.
+
 **Port 몸체(P4c)**: "공간·제작 제약" 카드에서 Source·Target 몸체를 고른다. 자동이면 SMF는 Ø125 µm Fiber 원통, Chip·Laser는 끝면 뒤 공간 전체다.
 Ferrule이면 Fiber 지름을 1250 µm로, Chip 크기를 알면 직육면체로 바꾼다. 반사면·Lens·Beam이 몸체 안에 들어가는 후보는 빠진다.
 
