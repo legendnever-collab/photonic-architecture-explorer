@@ -7,7 +7,7 @@ permissions:
 jobs:
   bundled-review:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90  # P4c: more Families and scenarios T1–T6 (tests ≈ 30 min, package check > 15 min)
     env:
       PYTHONUTF8: '1'
       PYTHONNOUSERSITE: '1'
