@@ -96,9 +96,9 @@ def canvas_ink(page):
     }""")
 
 
-def design(page):
+def design(page, timeout_s=240):
     page.click('#design')
-    page.wait_for_selector('[data-result-status]', timeout=240000)  # S3 runs the P4 Lens Family (~20–60 s)
+    page.wait_for_selector('[data-result-status]', timeout=timeout_s * 1000)  # S3 runs the P4 Lens Family (~20–60 s)
     page.wait_for_timeout(500)
     return page.get_attribute('[data-result-status]', 'data-result-status')
 
@@ -367,7 +367,7 @@ def main():
               f'T2 direct free space: {status}', failures)
         page.screenshot(path=str(out / 'p4c_T2_direct_free.png'))
         load_scenario(page, 'T6')
-        status = design(page)
+        status = design(page, 900)  # three reflectors + Lens fits: ≈ 2 min locally, slower on CI runners
         summary['T6_status'] = status
         check(status == 'Computed' and page.locator('[data-family-row="lens_three_reflector"][data-selected="true"]').count() == 1,
               f'T6 lens + three reflectors: {status}', failures)

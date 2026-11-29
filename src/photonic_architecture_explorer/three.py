@@ -103,6 +103,11 @@ def patches_cross_lit(mirrors, sagittal):
     Crossings outside the lit areas only need trimming (or one-piece parts) and are allowed.
     """
     import numpy as np
+    reach = [math.hypot(*m.half_aperture) * (1 + max(abs(k) for k in m.curvatures) * math.hypot(*m.half_aperture)) for m in mirrors]
+    pairs = [(i, j) for i in range(len(mirrors)) for j in range(len(mirrors)) if i != j
+             and norm(sub(mirrors[i].vertex, mirrors[j].vertex)) < reach[i] + reach[j]]  # bounding spheres first
+    if not pairs:
+        return False
     frames = [_patch_grid(m, sagittal) for m in mirrors]
 
     def local(k, pts):
@@ -116,22 +121,19 @@ def patches_cross_lit(mirrors, sagittal):
         ht, hs = (h * TAIL / APERTURE_FACTOR for h in mirrors[k].half_aperture)
         return (lt / ht) ** 2 + (ls / hs) ** 2 <= 1.0
 
-    for i in range(len(mirrors)):
-        for j in range(len(mirrors)):
-            if i == j:
-                continue
-            grid = frames[j][0]
-            lt, ls, gap = local(i, grid.reshape(-1, 3))
-            lt, ls, gap = (x.reshape(grid.shape[:2]) for x in (lt, ls, gap))
-            inside = (np.abs(lt) <= mirrors[i].half_aperture[0]) & (np.abs(ls) <= mirrors[i].half_aperture[1])
-            for g0, g1, p0, p1, ok in ((gap[:-1], gap[1:], grid[:-1], grid[1:], inside[:-1] & inside[1:]),
-                                       (gap[:, :-1], gap[:, 1:], grid[:, :-1], grid[:, 1:], inside[:, :-1] & inside[:, 1:])):
-                hit = ok & ((g0 <= 0) != (g1 <= 0))  # a sign change, including a node exactly on the surface
-                if hit.any():
-                    f = (g0 / (g0 - g1))[hit][:, None]
-                    pts = p0[hit] + f * (p1[hit] - p0[hit])
-                    if lit(i, pts).any() or lit(j, pts).any():
-                        return True
+    for i, j in pairs:
+        grid = frames[j][0]
+        lt, ls, gap = local(i, grid.reshape(-1, 3))
+        lt, ls, gap = (x.reshape(grid.shape[:2]) for x in (lt, ls, gap))
+        inside = (np.abs(lt) <= mirrors[i].half_aperture[0]) & (np.abs(ls) <= mirrors[i].half_aperture[1])
+        for g0, g1, p0, p1, ok in ((gap[:-1], gap[1:], grid[:-1], grid[1:], inside[:-1] & inside[1:]),
+                                   (gap[:, :-1], gap[:, 1:], grid[:, :-1], grid[:, 1:], inside[:, :-1] & inside[:, 1:])):
+            hit = ok & ((g0 <= 0) != (g1 <= 0))  # a sign change, including a node exactly on the surface
+            if hit.any():
+                f = (g0 / (g0 - g1))[hit][:, None]
+                pts = p0[hit] + f * (p1[hit] - p0[hit])
+                if lit(i, pts).any() or lit(j, pts).any():
+                    return True
     return False
 
 
