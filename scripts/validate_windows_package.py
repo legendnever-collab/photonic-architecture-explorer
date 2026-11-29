@@ -84,7 +84,7 @@ def main():
             document = scenario_document(entry['id'])
             request = urllib.request.Request(address + 'api/design', data=json.dumps(document).encode('utf-8'),
                                              headers={'Content-Type': 'application/json'})
-            with opener.open(request, timeout=120) as response:
+            with opener.open(request, timeout=900) as response:  # T6 (Lens + three reflectors) takes > 2 min on CI
                 remote = json.loads(response.read())
             local = api.design(document)
             assert remote['status'] == local['status'] == entry['expect']['status'], entry['id']
