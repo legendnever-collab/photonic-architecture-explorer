@@ -120,7 +120,7 @@ class CorrectionTest(unittest.TestCase):
     def test_gate_s1_and_s4_reach_095(self):
         for name in ('S1', 'S4'):
             result = S.result if name == 'S1' else api.design(load(name))
-            for c in result['candidates']:
+            for c in [c for c in result['candidates'] if c['family'] in ('exact', 'near_match')]:  # two-reflector rows
                 self.assertEqual(c['freeform']['status'], 'Computed', (name, c['id']))
                 self.assertIsNone(c['freeform']['constraint'])
                 self.assertGreaterEqual(c['metrics']['corrected_nonparaxial_overlap'], 0.95, (name, c['id']))

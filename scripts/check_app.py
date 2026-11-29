@@ -148,7 +148,8 @@ def main():
         summary['S1_nonparaxial'] = np_cells
         check(np_cells and all(0 < v <= 1 for v in np_cells) and page.locator('[data-guidance="nonparaxial"]').count() == 1,
               f'S1 non-paraxial column/guidance: {np_cells}', failures)
-        corrected = page.evaluate("""() => [...document.querySelectorAll('[data-corrected]')].map(td => Number(td.dataset.corrected))""")
+        corrected = page.evaluate("""() => [...document.querySelectorAll('[data-corrected]')].filter(td => td.dataset.corrected !== '')
+          .map(td => Number(td.dataset.corrected))""")  # P4c rows without a corrected surface (Lens + one reflector) are blank
         summary['S1_corrected'] = corrected
         check(corrected and all(v >= 0.95 for v in corrected) and page.locator('[data-freeform="Computed"]').count() == 1
               and page.locator('[data-guidance="freeform"]').count() == 1, f'S1 corrected surfaces (P4 gate): {corrected}', failures)
@@ -326,6 +327,39 @@ def main():
         check(status == 'Computed' and materials == ['Silicon', 'Fused silica']
               and page.locator('[data-kind="fold-lens"]').count() == 2, f'S5 lens family view: {status} {materials}', failures)
         page.screenshot(path=str(out / 'p4_S5_lens_family.png'))
+
+        # P4c: Families with 0 and 3 reflectors, and the Port body inputs
+        load_scenario(page, 'T1')
+        check(page.locator('[data-key="constraints.port_bodies.source.kind"]').count() == 1, 'Port body input missing', failures)
+        status = design(page)
+        summary['T1_status'] = status
+        check(status == 'Computed' and page.locator('[data-family-row="direct_lens_pair"][data-selected="true"]').count() == 1,
+              f'T1 direct lens pair: {status}', failures)
+        page.locator('tr[data-candidate]').first.click()
+        page.wait_for_timeout(400)
+        check(page.locator('[data-lens-detail]').count() == 1, 'T1 lens detail missing', failures)
+        page.click('.tab[data-view="all"]')
+        page.wait_for_timeout(300)
+        check(page.locator('[data-kind="lens"]').count() >= 2 and page.locator('[data-kind="mirror"]').count() == 0,
+              'T1 lens pair drawing', failures)
+        page.screenshot(path=str(out / 'p4c_T1_direct_lens_pair.png'))
+        load_scenario(page, 'T2')
+        status = design(page)
+        check(status == 'Computed' and page.locator('[data-family-row="direct_free"][data-selected="true"]').count() == 1,
+              f'T2 direct free space: {status}', failures)
+        page.screenshot(path=str(out / 'p4c_T2_direct_free.png'))
+        load_scenario(page, 'T6')
+        status = design(page)
+        summary['T6_status'] = status
+        check(status == 'Computed' and page.locator('[data-family-row="lens_three_reflector"][data-selected="true"]').count() == 1,
+              f'T6 lens + three reflectors: {status}', failures)
+        page.locator('tr[data-candidate]').first.click()
+        page.wait_for_timeout(400)
+        page.click('.tab[data-view="all"]')
+        page.wait_for_timeout(300)
+        check(page.locator('[data-kind="mirror"]').count() >= 3, 'T6 three mirrors not drawn', failures)
+        page.screenshot(path=str(out / 'p4c_T6_three_reflector.png'))
+        page.locator('[data-card="families"]').screenshot(path=str(out / 'p4c_T6_families.png'))
         check(not errors, f'page errors: {errors}', failures)
         summary['page_errors'] = errors
 

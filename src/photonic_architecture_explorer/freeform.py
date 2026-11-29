@@ -110,7 +110,7 @@ def correct(args, mirrors, footprints, wavelength, prefix=(), suffix=()):
         valid = f['folded_power_fraction'] <= nonparaxial.FOLD_LIMIT and value <= 1 + nonparaxial.CONVERGENCE_LIMIT
         return f, (value if valid else None)
 
-    b = np.zeros(2 * len(EXPONENTS))
+    b = np.zeros(len(mirrors) * len(EXPONENTS))
     poly = _poly(b, footprints, wavelength)
     f, eta = exact(poly)
     if eta is None:
@@ -254,7 +254,12 @@ def surface_violation(ports, constraints, points):
     p = points.reshape(-1, 3)
     if constraints is None:
         return None
-    if constraints.port_halfspace:
+    if constraints.bodies is not None:
+        from .search import body_violation
+        found = body_violation(constraints.bodies, p, 'corrected surface', constraints.clearance)
+        if found:
+            return found
+    elif constraints.port_halfspace:
         if ((p - np.array(ports.source.position)) @ np.array(ports.source.direction)).min() < 0:
             return 'corrected surface enters the Source body half-space'
         if ((p - np.array(ports.target.position)) @ np.array(ports.target.direction)).max() > 0:

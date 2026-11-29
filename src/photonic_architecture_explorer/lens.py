@@ -480,6 +480,31 @@ def pose_study(args, lenses, middle):
     return out
 
 
+def lensed_constraints(constraints, lenses, ports):
+    """P4c: on a lensed side the body is the lens with its Port: a cylinder of the lens radius (or the Port body's,
+    if wider) from the lens exit vertex backwards, so the relay cannot fold back through the lens."""
+    from dataclasses import replace
+    from .search import PortBody
+    if constraints is None or constraints.bodies is None:
+        return constraints
+    bodies = {b.name: b for b in constraints.bodies}
+    for l in lenses:
+        name = 'Source' if l.side == 'source' else 'Target'
+        old = bodies.get(name)
+        back = tuple(-v for v in l.axis)  # lens axis points from the Port into the relay, on either side
+        radius = l.radius * 1.1
+        if old is not None and old.kind == 'halfspace':
+            bodies[name] = PortBody(name, 'halfspace', tuple(l.curved_vertex), back, old.t_axis, old.s_axis)
+        elif old is not None and old.kind == 'box':
+            bodies[name] = PortBody(name, 'box', tuple(l.curved_vertex), back, old.t_axis, old.s_axis,
+                                    half_t=max(old.half_t, radius), half_s=max(old.half_s, radius))
+        else:
+            radius = max(radius, old.radius if old is not None else 0.0)
+            s_axis = getattr(ports, l.side).sagittal
+            bodies[name] = PortBody(name, 'fiber', tuple(l.curved_vertex), back, s_axis, s_axis, radius)
+    return replace(constraints, bodies=tuple(bodies.values()))
+
+
 def choose_material(port, engine_document=None):
     """Fused silica when it can take the whole fitted fan (θ ≤ 0.39 rad); silicon for steeper Ports (λ ≥ 1.2 µm).
     An explicit `lens_index` in the engine document overrides both."""
@@ -520,7 +545,8 @@ def lens_family(engine_document, constraints, guard=0.1, options=LENS_EXPANSION_
         equivalent = copy.deepcopy(engine_document)
         for l in lenses:
             equivalent[l.side] = equivalent_port_record(getattr(ports, l.side), l, ports.source.mode.wavelength, l.side)
-        report = design_continuous(equivalent, constraints, include_map=False, nonparaxial_checks=False)
+        report = design_continuous(equivalent, lensed_constraints(constraints, lenses, ports),
+                                   include_map=False, nonparaxial_checks=False)
         rows = []
         for candidate in report['candidates'][:cases]:
             _, mirrors = candidate_mirrors(candidate, equivalent)
@@ -539,7 +565,11 @@ def lens_family(engine_document, constraints, guard=0.1, options=LENS_EXPANSION_
                          'nonparaxial_check': fit['check'], 'fit_history': fit['history'],
                          'lenses': [lens_record(l, getattr(ports, l.side)) for l in fitted],
                          'reflector_terms': [[{'u_power': m, 'v_power': n, 'coefficient_si': c} for m, n, c in p] for p in fit['poly']]})
-        runs.append({'theta_out_rad': theta, 'status': report['status'], 'reason': report.get('reason'),
+        reason = report.get('reason')
+        counts = (report.get('search') or {}).get('screening_counts') or {}
+        if report['status'] == 'Fail' and counts:  # P4c: name the dominant rejection (e.g. a lens-enlarged Port body)
+            reason = f"{reason}; most rejected: {max(counts, key=counts.get)}"
+        runs.append({'theta_out_rad': theta, 'status': report['status'], 'reason': reason,
                      'lenses': [lens_record(l, getattr(ports, l.side)) for l in lenses], 'candidates': rows})
         if any(r['status'] == 'Computed' and r['nonparaxial_check']['normalized_mode_overlap'] >= LENS_ACCEPT_ETA
                for r in rows if 'nonparaxial_check' in r):

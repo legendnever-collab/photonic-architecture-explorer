@@ -213,7 +213,7 @@ def validate_constraints(constraints):
     if not isinstance(constraints, dict):
         return [{'path': 'constraints', 'message': 'object가 필요합니다'}]
     unknown = set(constraints) - {'port_body_halfspace', 'envelope_mm', 'keepouts_mm', 'clearance_um',
-                                  'max_incidence_deg', 'min_radius_of_curvature_mm', 'source'}
+                                  'max_incidence_deg', 'min_radius_of_curvature_mm', 'source', 'port_bodies'}
     if unknown:
         issues.append({'path': 'constraints', 'message': f'알 수 없는 항목: {", ".join(sorted(unknown))}'})
     if not isinstance(constraints.get('port_body_halfspace', True), bool):
@@ -235,7 +235,77 @@ def validate_constraints(constraints):
     roc = constraints.get('min_radius_of_curvature_mm')
     if roc is not None and (not _finite(roc) or roc <= 0):
         issues.append({'path': 'constraints.min_radius_of_curvature_mm', 'message': '양수 또는 null이 필요합니다'})
+    bodies = constraints.get('port_bodies')
+    if bodies is not None:
+        if not isinstance(bodies, dict) or set(bodies) - {'source', 'target'}:
+            issues.append({'path': 'constraints.port_bodies', 'message': 'source/target object가 필요합니다'})
+        else:
+            for name, body in bodies.items():
+                path = f'constraints.port_bodies.{name}'
+                if not isinstance(body, dict) or set(body) - set(BODY_KEYS):
+                    issues.append({'path': path, 'message': f'허용 항목: {", ".join(BODY_KEYS)}'})
+                    continue
+                if body.get('kind', 'auto') not in BODY_KINDS:
+                    issues.append({'path': f'{path}.kind', 'message': f'{" / ".join(BODY_KINDS)} 중 하나가 필요합니다'})
+                for key in ('diameter_um', 'width_um', 'height_um', 'length_mm'):
+                    if body.get(key) is not None and (not _finite(body[key]) or body[key] <= 0):
+                        issues.append({'path': f'{path}.{key}', 'message': '양수 또는 null이 필요합니다'})
     return issues
+
+
+BODY_KINDS = ('auto', 'halfspace', 'fiber', 'box', 'none')
+BODY_KEYS = ('kind', 'diameter_um', 'width_um', 'height_um', 'length_mm')
+FIBER_DIAMETER_UM = 125.0  # bare single-mode fibre cladding (assumed default; a ferrule is 1250 µm)
+CHIP_SIZE_UM = 2000.0      # 'box' default cross-section when none is given (assumed)
+
+
+def is_fiber_port(port):
+    """Auto rule: fibre presets (SMF) get a fibre cylinder; chips, lasers and glass waveguides a half-space."""
+    text = f"{port.get('preset') or ''} {port.get('label') or ''}".lower()
+    return text.startswith('smf') or ' smf' in text or 'fiber' in text or 'fibre' in text or 'smf-28' in text
+
+
+def port_body_spec(document, name):
+    """(kind, record) of one Port body after the auto rule and the legacy switch."""
+    c = document.get('constraints') or {}
+    spec = dict((c.get('port_bodies') or {}).get(name) or {})
+    kind = spec.get('kind', 'auto')
+    if not c.get('port_body_halfspace', True):
+        kind = 'none'  # the master switch turns every body off
+    elif kind == 'auto':
+        kind = 'fiber' if is_fiber_port(document['ports'][name]) else 'halfspace'
+    if kind == 'fiber':
+        spec.setdefault('diameter_um', FIBER_DIAMETER_UM)
+    if kind == 'box':
+        spec.setdefault('width_um', CHIP_SIZE_UM)
+        spec.setdefault('height_um', CHIP_SIZE_UM)
+    return kind, {**spec, 'kind': kind}
+
+
+def port_bodies(document):
+    """P4c PortBody pair (SI) from the document's real Ports (not the in-block equivalents)."""
+    from .search import PortBody
+    out = []
+    for name, sign in (('source', -1.0), ('target', 1.0)):
+        kind, spec = port_body_spec(document, name)
+        if kind == 'none':
+            continue
+        port = document['ports'][name]
+        d = _norm3(port['direction'])
+        s_axis = _norm3(port['sagittal_axis'])
+        t_axis = _norm3([s_axis[1] * d[2] - s_axis[2] * d[1], s_axis[2] * d[0] - s_axis[0] * d[2],
+                         s_axis[0] * d[1] - s_axis[1] * d[0]])
+        out.append(PortBody(name.capitalize(), kind, tuple(v * 1e-3 for v in port['position_mm']),
+                            tuple(v * sign for v in d), tuple(t_axis), tuple(s_axis),
+                            radius=spec.get('diameter_um', FIBER_DIAMETER_UM) * 0.5e-6,
+                            half_t=spec.get('width_um', 0.0) * 0.5e-6, half_s=spec.get('height_um', 0.0) * 0.5e-6,
+                            length=spec['length_mm'] * 1e-3 if spec.get('length_mm') else None))
+    return tuple(out)
+
+
+def _norm3(v):
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v]
 
 
 def search_constraints(document):
@@ -245,7 +315,7 @@ def search_constraints(document):
     box = lambda b: (tuple(v * 1e-3 for v in b['min']), tuple(v * 1e-3 for v in b['max']))  # noqa: E731
     keepouts = c.get('keepouts_mm', [])
     roc = c.get('min_radius_of_curvature_mm')
-    return Constraints(port_halfspace=c.get('port_body_halfspace', True),
+    return Constraints(port_halfspace=c.get('port_body_halfspace', True), bodies=port_bodies(document),
                        envelope=box(c['envelope_mm']) if c.get('envelope_mm') else None,
                        keepouts=tuple(box(k) for k in keepouts),
                        keepout_labels=tuple(k.get('label', f'keep-out {i + 1}') for i, k in enumerate(keepouts)),

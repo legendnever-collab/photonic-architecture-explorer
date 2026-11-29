@@ -33,8 +33,12 @@ export type PortName = 'source' | 'target';
 
 export interface BoxMm { label?: string; min: Vec3; max: Vec3 }
 
+export type BodyKind = 'auto' | 'halfspace' | 'fiber' | 'box' | 'none';
+export interface PortBodySpec { kind?: BodyKind; diameter_um?: number | null; width_um?: number | null; height_um?: number | null; length_mm?: number | null }
+
 export interface Constraints {
   port_body_halfspace?: boolean;
+  port_bodies?: { source?: PortBodySpec; target?: PortBodySpec };
   envelope_mm?: BoxMm | null;
   keepouts_mm?: BoxMm[];
   clearance_um?: number;
@@ -179,7 +183,8 @@ export interface Candidate {
   role: string | null;
   roles: string[];
   role_labels: string[];
-  family: 'exact' | 'near_match' | 'lens_two_reflector';
+  family: 'exact' | 'near_match' | 'lens_two_reflector' | 'direct_free' | 'direct_lens_pair' | 'single_reflector'
+    | 'lens_single_reflector' | 'three_reflector' | 'lens_three_reflector';
   review?: boolean;          // P4 Lens Family candidate not accepted (shown in the Lens card only)
   accepted?: boolean;        // P4 Lens Family candidate accepted as Computed (non-paraxial η, constraints)
   review_status?: string;

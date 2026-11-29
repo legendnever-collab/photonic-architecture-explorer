@@ -107,3 +107,5 @@ details ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size
 td.warn { color: var(--warn); font-size: inherit; margin: 0; font-weight: 600; }
 td.good { color: #1a7f37; font-weight: 600; }
 .subhead { margin: 10px 0 2px; font-weight: 600; font-size: 12px; color: #57606a; }
+.family.direct_free, .family.direct_lens_pair { background: #fff8c5; color: #7d4e00; }
+.family.single_reflector, .family.three_reflector { background: #fbefff; color: #8250df; }

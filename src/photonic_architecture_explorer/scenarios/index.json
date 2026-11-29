@@ -149,8 +149,8 @@
       "expect": {
         "status": "Computed",
         "min_candidates": 3,
-        "family": "near_match",
-        "reason_contains": "Near-match",
+        "family": "exact",
+        "reason_contains": "exact",
         "target": {
           "status": "Computed",
           "phase": "P3"
@@ -185,6 +185,94 @@
         "target": {
           "status": "Computed",
           "phase": "P4"
+        }
+      }
+    },
+    {
+      "id": "T1",
+      "title": "T1 · SMF → SMF 일직선 2 mm",
+      "file": "T1.json",
+      "decision": "Collinear Ports: no reflector, a micro-lens pair (P4c)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "direct_lens_pair",
+        "target": {
+          "status": "Computed",
+          "phase": "P4c"
+        }
+      }
+    },
+    {
+      "id": "T2",
+      "title": "T2 · SMF → SMF 맞대기 20 µm",
+      "file": "T2.json",
+      "decision": "Butt coupling: free space only (P4c)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "direct_free",
+        "target": {
+          "status": "Computed",
+          "phase": "P4c"
+        }
+      }
+    },
+    {
+      "id": "T3",
+      "title": "T3 · SMF → 위에서 아래로 내려오는 SMF",
+      "file": "T3.json",
+      "decision": "Fibre bodies instead of half-spaces (P4c)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "target": {
+          "status": "Computed",
+          "phase": "P4c"
+        }
+      }
+    },
+    {
+      "id": "T4",
+      "title": "T4 · SMF → Source 뒤쪽 SMF",
+      "file": "T4.json",
+      "decision": "Target behind the Source plane (P4c)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "target": {
+          "status": "Computed",
+          "phase": "P4c"
+        }
+      }
+    },
+    {
+      "id": "T5",
+      "title": "T5 · SMF → 되돌아오는 SMF(U자, 1 mm 위)",
+      "file": "T5.json",
+      "decision": "U-turn: Lens + two reflectors (P4c curvature rescue)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "lens_two_reflector",
+        "target": {
+          "status": "Computed",
+          "phase": "P4c"
+        }
+      }
+    },
+    {
+      "id": "T6",
+      "title": "T6 · T5 + Lens·두 반사면 끔 → 반사면 3개",
+      "file": "T6.json",
+      "decision": "U-turn without the Lens two-reflector Family: Lens + three reflectors (P4c)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "lens_three_reflector",
+        "target": {
+          "status": "Computed",
+          "phase": "P4c"
         }
       }
     },
