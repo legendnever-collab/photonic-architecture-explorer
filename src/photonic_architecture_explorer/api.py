@@ -263,7 +263,78 @@ def _alignment_summary(candidates):
             'active_p90_db': min((a['p90_db'] for a in active), default=None)}
 
 
-def compare_families(report, mirror_candidates, lens_review, lens_mode):
+REASON_KO = (  # common Family failure reasons, in the order they are matched
+    ('parallel', '두 Port 축이 평행해 꺾을 점이 없음'),
+    ('skew', '두 Port 축이 서로 만나지 않음(어긋남)'),
+    ('meet behind', '두 축이 Port 뒤에서 만남'),
+    ('footprint/curvature', '반사면 곡률 Guard(3w·|κ| ≤ 0.15)를 넘음'),
+    ('divergence', 'Port 발산각이 근축 Guard(0.1 rad)를 넘음'),
+    ('no lens pair fits', 'Lens 두 개가 들어갈 거리가 부족함(Port에서 Rayleigh 거리 10배 + 두께)'),
+    ('free-space overlap', '자유 전파만으로는 Overlap이 너무 낮음'),
+    ('body', 'Port 몸체(Fiber·칩)와 반사면 또는 Beam이 겹침'),
+    ('incidence', '입사각 한계(70°)를 넘음'),
+    ('three-reflector', '격자 안에서 반사면 3개 정해를 찾지 못함'),
+    ('non-paraxial check', '비근축 검산(η ≥ 0.95)을 통과하지 못함'),
+    ('No valid two-reflector', '반사면 2개 정해·Near-match가 Guard와 제약 안에 없음'),
+)
+
+
+def _reason_ko(reason):
+    for key, text in REASON_KO:
+        if key in (reason or ''):
+            return text
+    return reason or '사유 없음'
+
+
+def topology_guidance(families, status):
+    """P4c: one line per structure tried, so a failure says which structures were tried and why each failed."""
+    if status == 'Computed' or len(families) < 2:
+        return []
+    parts = [f"{f['label']}: {_reason_ko(f.get('reason'))}" for f in families]
+    return [{'kind': 'topology', 'phase': 'P4c', 'level': 'warn', 'values': {'families': [f['key'] for f in families]},
+             'message': '시도한 구조와 실패 이유 — ' + ' / '.join(parts) + '. 배치를 바꾸거나 Port 몸체·Envelope 제약을 확인하세요.'}]
+
+
+def extra_families(engine_input, constraints, problem, tolerances=None, need_more=False):
+    """P4c Families with another number of reflectors (0 now; 1 and 3 later), each a dict with the
+    accepted candidates (API records), all candidates, the status and the reason."""
+    from . import direct, single, three
+    out = []
+    study = direct.study(engine_input, constraints, problem, tolerances)
+    if study:
+        free = study['free']
+        out.append({'key': 'direct_free', 'label': '직결(소자 없음)', 'elements': 0, 'status': free['status'],
+                    'reason': free.get('reason'), 'accepted': [free['record']] if free.get('record', {}).get('accepted') else [],
+                    'candidates': [free['record']] if free.get('record') else []})
+        pair = study['pair']
+        out.append({'key': 'direct_lens_pair', 'label': '직결 Lens 쌍', 'elements': 2, 'status': pair['status'],
+                    'reason': pair.get('reason'), 'accepted': [c for c in pair['candidates'] if c['accepted']],
+                    'candidates': pair['candidates']})
+    one = single.study(engine_input, constraints, problem, tolerances)
+    if one:
+        bare, lensed = one['bare'], one['lensed']
+        out.append({'key': 'single_reflector', 'label': '반사면 1개', 'elements': 1, 'status': bare['status'],
+                    'reason': bare.get('reason'), 'accepted': bare['candidates'], 'candidates': bare['candidates']})
+        lens_count = max((len(c['scene'].get('lenses', [])) for c in lensed['candidates']), default=2)
+        out.append({'key': 'lens_single_reflector', 'label': 'Lens + 반사면 1개', 'elements': 1 + lens_count,
+                    'status': lensed['status'], 'reason': lensed.get('reason'),
+                    'accepted': [c for c in lensed['candidates'] if c['accepted']], 'candidates': lensed['candidates']})
+    if need_more and not any(f['accepted'] for f in out):  # three reflectors only when nothing simpler works
+        three_study = three.study(engine_input, constraints, problem, tolerances)
+        if three_study:
+            bare, lensed = three_study['bare'], three_study['lensed']
+            out.append({'key': 'three_reflector', 'label': '반사면 3개(가운데 평면)', 'elements': 3,
+                        'status': bare['status'], 'reason': bare.get('reason'),
+                        'accepted': bare['candidates'], 'candidates': bare['candidates']})
+            if bare['status'] != 'Computed':
+                out.append({'key': 'lens_three_reflector', 'label': 'Lens + 반사면 3개', 'elements': 5,
+                            'status': lensed['status'], 'reason': lensed.get('reason'),
+                            'accepted': [c for c in lensed['candidates'] if c['accepted']],
+                            'candidates': lensed['candidates']})
+    return out
+
+
+def compare_families(report, mirror_candidates, lens_review, lens_mode, extra=()):
     """One row per Family tried, and the automatic choice: the highest final η (corrected non-paraxial when
     available); a Family with fewer elements wins when it is within FAMILY_ETA_MARGIN of the best."""
     rows = [{'key': 'two_reflector', 'label': '두 반사면', 'elements': 2,
@@ -285,6 +356,16 @@ def compare_families(report, mirror_candidates, lens_review, lens_mode):
                      'best_reflector_pose_db': min(((c.get('lens_pose') or {}).get('reflectors_worst_loss_db') for c in good
                                                     if (c.get('lens_pose') or {}).get('reflectors_worst_loss_db') is not None), default=None),
                      'lens_decenter_1db_um': min(tolerances) if tolerances else None, 'mode': lens_mode,
+                     **_alignment_summary(good)})
+    for f in extra:
+        good = f['accepted']
+        tolerances = [l['decenter_1db_um'] for c in good for l in (c.get('lens_pose') or {}).get('lenses', [])
+                      if l.get('decenter_1db_um') is not None]
+        rows.append({'key': f['key'], 'label': f['label'], 'elements': f['elements'],
+                     'status': 'Computed' if good else f['status'] if f['status'] == 'Uncomputed' else 'Fail',
+                     'count': len(good), 'reason': None if good else f.get('reason'),
+                     'best_eta': max((_final_eta(c) or 0 for c in good), default=None),
+                     'best_reflector_pose_db': None, 'lens_decenter_1db_um': min(tolerances) if tolerances else None,
                      **_alignment_summary(good)})
     computed = [r for r in rows if r['status'] == 'Computed' and r['best_eta'] is not None]
     for r in rows:
@@ -335,7 +416,7 @@ def lens_family_review(engine_input, constraints, problem, ports, guard=0.1, tol
             for lens_object in row['lens_objects']:
                 lens_module.extend_scene(record['scene'], lens_object, getattr(real, lens_object.side))
                 points = np.array([q for line in record['scene']['lenses'][-1]['outline_mm'] for q in line]) * 1e-3
-                found = surface_violation(real, replace(constraints, port_halfspace=False), points)
+                found = surface_violation(real, constraints, points)
                 if found and constraint is None:
                     constraint = found.replace('corrected surface', 'lens body')
             for entry in record['scene']['lenses']:
@@ -423,10 +504,34 @@ def design(document):
             record['alignment'] = alignment.study(alignment.mirror_system(raw, problem['engine'], raw.get('freeform')), tolerances)
         except (DomainError, ValueError, np.linalg.LinAlgError) as exc:
             record['alignment'] = {'status': 'Uncomputed', 'reason': str(exc)}
+    weak = status != 'Computed' or max((_final_eta(c) or 0 for c in candidates), default=0) < lens_module.LENS_ACCEPT_ETA
+    if lens_review is None and lens_mode == 'auto' and weak and problem['block'] is None:
+        # P4c: two reflectors failed on curvature (3w·|κ|) or only reach a Near-match; a Port lens expands the mode
+        # so that gentle reflectors refocus it. Same non-paraxial acceptance rule as the P4 Lens Family.
+        lens_review = lens_family_review(engine_input, constraints, problem, ports, guard=COMPARE_GUARD, tolerances=tolerances)
+        if lens_review is not None:
+            lens_review['trigger'] = 'curvature'
     accepted = [c for c in (lens_review or {}).get('candidates', []) if c.get('accepted')]
-    families = compare_families(report, candidates, lens_review, lens_mode)
+    extra = extra_families(engine_input, constraints, problem, tolerances,
+                           need_more=not accepted and (status != 'Computed' or max(
+                               (_final_eta(c) or 0 for c in candidates), default=0) < lens_module.LENS_ACCEPT_ETA))
+    families = compare_families(report, candidates, lens_review, lens_mode, extra)
     chosen = next((f for f in families if f['selected']), None)
-    if accepted and status != 'Computed':  # P4 Lens Family: accepted by the non-paraxial check only (user decision 2026-11-24)
+    extra_pool = {f['key']: f['accepted'] for f in extra if f['accepted']}
+    if chosen and chosen['key'] in extra_pool:  # P4c: a Family with another number of reflectors is chosen
+        first = extra_pool[chosen['key']]
+        others = [c for k, v in extra_pool.items() if k != chosen['key'] for c in v] + (candidates if status == 'Computed' else []) + accepted
+        status, family, selected_id = 'Computed', chosen['key'], first[0]['id']
+        candidates = [{**c, 'rank': i + 1} for i, c in enumerate(first + others)]
+        reason = f"{chosen['key']}: {len(first)} candidates ({chosen['why']}); two-reflector search: {reason}"
+    elif accepted and (lens_review or {}).get('trigger') == 'curvature' and (chosen or {}).get('key') == 'lens_two_reflector':
+        family, selected_id = 'lens_two_reflector', accepted[0]['id']
+        candidates = [{**c, 'rank': i + 1} for i, c in enumerate(accepted + candidates)]
+        reason = (f"Lens Family: two reflectors alone {'fail' if status != 'Computed' else 'reach only a Near-match'} "
+                  f"({reason}); a micro-lens expands the Port mode so that gentler reflectors refocus it, and "
+                  f"{len(accepted)} candidates pass the non-paraxial check (η ≥ {lens_module.LENS_ACCEPT_ETA})")
+        status = 'Computed'
+    elif accepted and status != 'Computed':  # P4 Lens Family: accepted by the non-paraxial check only (user decision 2026-11-24)
         status, family, candidates, selected_id = 'Computed', 'lens_two_reflector', accepted, accepted[0]['id']
         if report.get('nonparaxial_study'):
             study = report['nonparaxial_study']
@@ -441,6 +546,8 @@ def design(document):
         else:
             candidates = candidates + accepted
         candidates = [{**c, 'rank': i + 1} for i, c in enumerate(candidates)]
+    if extra_pool and not (chosen and chosen['key'] in extra_pool):  # computed but not chosen: listed after
+        candidates = [{**c, 'rank': i + 1} for i, c in enumerate(candidates + [c for v in extra_pool.values() for c in v])]
     search = report.get('search', {})
     summary = {k: search.get(k) for k in ('status', 'reason', 'grid_points', 'exact_feasible', 'near_match_feasible',
                                           'screening_counts', 'closest_exact', 'elapsed_seconds', 'verification',
@@ -459,10 +566,12 @@ def design(document):
         'crossing': crossing_record(problem),
         'candidates': candidates,
         'search': {**summary, 'policy': report.get('search_policy', {}).get('id'), 'map': _map(search)},
-        'guidance': design_guidance(report, ports, document['ambient_index'], problem['medium'], lens_review),
+        'guidance': design_guidance(report, ports, document['ambient_index'], problem['medium'], lens_review)
+        + topology_guidance(families, status),
         'nonparaxial_study': report.get('nonparaxial_study'),
         'lens_review': lens_review,
         'families': families,
+        'extra_families': [{k: v for k, v in f.items() if k != 'accepted'} for f in extra],
         'limitations': report.get('limitations', []),
         'uncomputed': UNCOMPUTED,
         'engine_report': {**report, 'search': {k: v for k, v in search.items() if k != 'map'}},

@@ -1,5 +1,5 @@
 import { clone, type Store } from './state';
-import type { BoxMm, Constraints, ToleranceKey, Vec3 } from './types';
+import type { BodyKind, BoxMm, Constraints, PortBodySpec, ToleranceKey, Vec3 } from './types';
 import { el } from './util';
 
 /** Constraint card: they can only tighten the frozen guards (incidence ≤ 70°). */
@@ -20,7 +20,41 @@ export function constraintsCard(store: Store, rerender: () => void) {
   half.checked = c.port_body_halfspace ?? true;
   half.addEventListener('change', () => edit((x) => { x.port_body_halfspace = half.checked; }));
   card.append(el('label', { class: 'check', title: 'Fiber·Chip 본체가 각 Port 기준면 뒤쪽 공간을 차지한다고 가정합니다' }, half,
-    ' Port 뒤 공간 사용 금지 (Port 본체 가정)'));
+    ' Port 몸체 고려 (끄면 모든 몸체 무시)'));
+
+  // P4c: finite Port bodies. 'auto' = 125 µm fibre cylinder for SMF presets, half-space for chips/lasers.
+  const kinds: [BodyKind, string][] = [['auto', '자동 (SMF → Fiber Ø125 µm, 그 외 → 뒤 공간 전체)'], ['fiber', 'Fiber 원통'],
+    ['box', 'Chip 직육면체'], ['halfspace', '뒤 공간 전체 (P4b 이전 방식)'], ['none', '몸체 없음']];
+  for (const name of ['source', 'target'] as const) {
+    const spec: PortBodySpec = c.port_bodies?.[name] ?? {};
+    const setBody = (mutate: (b: PortBodySpec) => void) => edit((x) => {
+      const bodies = { ...(x.port_bodies ?? {}) };
+      const b = { ...(bodies[name] ?? {}) };
+      mutate(b);
+      bodies[name] = b;
+      x.port_bodies = bodies;
+    });
+    const kind = el('select', { 'data-key': `constraints.port_bodies.${name}.kind` },
+      ...kinds.map(([value, label]) => el('option', { value }, label))) as HTMLSelectElement;
+    kind.value = spec.kind ?? 'auto';
+    kind.addEventListener('change', () => setBody((b) => { b.kind = kind.value as BodyKind; }));
+    card.append(el('div', { class: 'field', title: '빔·반사면·Lens가 이 몸체 안으로 들어가면 후보에서 제외합니다' },
+      el('label', {}, `${name === 'source' ? 'Source' : 'Target'} 몸체`), kind));
+    if (spec.kind === 'fiber') {
+      card.append(numberRow(`constraints.port_bodies.${name}.diameter_um`, '  Fiber 지름 [µm] (Ferrule은 1250)', spec.diameter_um ?? 125, 1,
+        (v) => setBody((b) => { b.diameter_um = v; })));
+    }
+    if (spec.kind === 'box') {
+      card.append(numberRow(`constraints.port_bodies.${name}.width_um`, '  Chip 폭 (sagittal) [µm]', spec.width_um ?? 2000, 10,
+        (v) => setBody((b) => { b.width_um = v; })));
+      card.append(numberRow(`constraints.port_bodies.${name}.height_um`, '  Chip 높이 (tangential) [µm]', spec.height_um ?? 2000, 10,
+        (v) => setBody((b) => { b.height_um = v; })));
+    }
+    if (spec.kind === 'fiber' || spec.kind === 'box') {
+      card.append(numberRow(`constraints.port_bodies.${name}.length_mm`, '  뒤쪽 길이 [mm] (비우면 무한)', spec.length_mm ?? null, 0.1,
+        (v) => setBody((b) => { b.length_mm = v; })));
+    }
+  }
 
   card.append(numberRow('constraints.max_incidence_deg', '최대 입사각 [°] (≤ 70)', c.max_incidence_deg ?? 70, 1,
     (v) => edit((x) => { x.max_incidence_deg = v ?? 70; })));

@@ -326,6 +326,39 @@ def main():
         check(status == 'Computed' and materials == ['Silicon', 'Fused silica']
               and page.locator('[data-kind="fold-lens"]').count() == 2, f'S5 lens family view: {status} {materials}', failures)
         page.screenshot(path=str(out / 'p4_S5_lens_family.png'))
+
+        # P4c: Families with 0 and 3 reflectors, and the Port body inputs
+        load_scenario(page, 'T1')
+        check(page.locator('[data-key="constraints.port_bodies.source.kind"]').count() == 1, 'Port body input missing', failures)
+        status = design(page)
+        summary['T1_status'] = status
+        check(status == 'Computed' and page.locator('[data-family-row="direct_lens_pair"][data-selected="true"]').count() == 1,
+              f'T1 direct lens pair: {status}', failures)
+        page.locator('tr[data-candidate]').first.click()
+        page.wait_for_timeout(400)
+        check(page.locator('[data-lens-detail]').count() == 1, 'T1 lens detail missing', failures)
+        page.click('.tab[data-view="all"]')
+        page.wait_for_timeout(300)
+        check(page.locator('[data-kind="lens"]').count() >= 2 and page.locator('[data-kind="mirror"]').count() == 0,
+              'T1 lens pair drawing', failures)
+        page.screenshot(path=str(out / 'p4c_T1_direct_lens_pair.png'))
+        load_scenario(page, 'T2')
+        status = design(page)
+        check(status == 'Computed' and page.locator('[data-family-row="direct_free"][data-selected="true"]').count() == 1,
+              f'T2 direct free space: {status}', failures)
+        page.screenshot(path=str(out / 'p4c_T2_direct_free.png'))
+        load_scenario(page, 'T5')
+        status = design(page)
+        summary['T5_status'] = status
+        check(status == 'Computed' and page.locator('[data-family-row="lens_three_reflector"][data-selected="true"]').count() == 1,
+              f'T5 lens + three reflectors: {status}', failures)
+        page.locator('tr[data-candidate]').first.click()
+        page.wait_for_timeout(400)
+        page.click('.tab[data-view="all"]')
+        page.wait_for_timeout(300)
+        check(page.locator('[data-kind="mirror"]').count() >= 3, 'T5 three mirrors not drawn', failures)
+        page.screenshot(path=str(out / 'p4c_T5_three_reflector.png'))
+        page.locator('[data-card="families"]').screenshot(path=str(out / 'p4c_T5_families.png'))
         check(not errors, f'page errors: {errors}', failures)
         summary['page_errors'] = errors
 

@@ -23,6 +23,8 @@ import hashlib
 import itertools
 import json
 import math
+
+import numpy as np
 import time
 
 from scipy.optimize import minimize
@@ -86,9 +88,79 @@ LIMITS = ['Conceptual Geometry; prescribed aperture is not fabrication capabilit
 
 
 @dataclass(frozen=True)
+class PortBody:
+    """P4c: the material behind a Port (fibre, chip, glass) that reflectors and beams must not enter.
+
+    `back` points from the Port reference plane into the body (−direction for a Source, +direction for a Target).
+    kind 'halfspace' fills everything behind the plane (the conservative pre-P4c model); 'fiber' is a cylinder of
+    `radius` around the Port axis; 'box' is a `half_t` × `half_s` rectangle around it. `length` limits the body
+    along `back` (None: unlimited).
+    """
+    name: str
+    kind: str
+    position: tuple
+    back: tuple
+    t_axis: tuple
+    s_axis: tuple
+    radius: float = 62.5e-6
+    half_t: float = 0.0
+    half_s: float = 0.0
+    length: float | None = None
+
+    def contains(self, points, margin=0.0):
+        p = np.asarray(points, float).reshape(-1, 3) - np.asarray(self.position)
+        s = p @ np.asarray(self.back)
+        inside = (s > -margin) if self.kind == 'halfspace' else (s > -margin)
+        if self.length is not None:
+            inside &= s < self.length + margin
+        if self.kind == 'fiber':
+            radial = np.linalg.norm(p - np.outer(s, self.back), axis=1)
+            inside &= radial < self.radius + margin
+        elif self.kind == 'box':
+            inside &= np.abs(p @ np.asarray(self.t_axis)) < self.half_t + margin
+            inside &= np.abs(p @ np.asarray(self.s_axis)) < self.half_s + margin
+        return inside
+
+
+def legacy_bodies(ports):
+    """The pre-P4c rule: both Port bodies are half-spaces behind the reference planes."""
+    out = []
+    for name, port, sign in (('Source', ports.source, -1.0), ('Target', ports.target, 1.0)):
+        back = mul(port.direction, sign)
+        out.append(PortBody(name, 'halfspace', port.position, back, unit(cross(port.sagittal, port.direction)), port.sagittal))
+    return tuple(out)
+
+
+def body_list(ports, constraints):
+    if constraints.bodies is not None:
+        return constraints.bodies
+    return legacy_bodies(ports) if constraints.port_halfspace else ()
+
+
+def patch_samples(mirror, sagittal, n=5):
+    """Points on the rectangular quadratic patch (n × n, edges included) [m]."""
+    tangent = np.array(unit(cross(sagittal, mirror.normal)))
+    s_axis, normal = np.array(sagittal, float), np.array(mirror.normal, float)
+    (kt, ks), (at, as_) = mirror.curvatures, mirror.half_aperture
+    u, v = np.meshgrid(np.linspace(-at, at, n), np.linspace(-as_, as_, n))
+    sag = (kt * u * u + ks * v * v) / 2
+    return (np.array(mirror.vertex) + u[..., None] * tangent + v[..., None] * s_axis + sag[..., None] * normal).reshape(-1, 3)
+
+
+def body_violation(bodies, points, what, margin=0.0):
+    if bodies and not np.all(np.isfinite(np.asarray(points, float))):
+        return f'{what} geometry is not finite'
+    for body in bodies:
+        if body.contains(points, margin).any():
+            return f'{what} enters the {body.name} body' + (' half-space' if body.kind == 'halfspace' else '')
+    return None
+
+
+@dataclass(frozen=True)
 class Constraints:
     """User constraints. They can only tighten the frozen guards."""
     port_halfspace: bool = True
+    bodies: tuple | None = None            # P4c PortBody pair; None = legacy half-spaces when port_halfspace
     envelope: tuple | None = None          # ((min xyz), (max xyz)) m
     keepouts: tuple = ()                   # (((min), (max)), ...) m
     keepout_labels: tuple = ()
@@ -212,13 +284,19 @@ def constraint_violation(ports, constraints, vertices, mirrors):
         if constraints.min_radius_of_curvature:
             if any(abs(k) > 1 / constraints.min_radius_of_curvature for k in mirror.curvatures):
                 return 'radius of curvature below the user minimum'
-        if constraints.port_halfspace:
-            lo, _ = patch_extent_along(mirror, sagittal, source.direction)
-            if dot(sub(mirror.vertex, source.position), source.direction) + lo < 0:
-                return 'reflector enters the Source body half-space'
-            _, hi = patch_extent_along(mirror, sagittal, target.direction)
-            if dot(sub(mirror.vertex, target.position), target.direction) + hi > 0:
-                return 'reflector enters the Target body half-space'
+        bodies = body_list(ports, constraints)
+        if bodies:
+            if constraints.bodies is None:  # legacy half-spaces: exact patch extent along the Port axes
+                lo, _ = patch_extent_along(mirror, sagittal, source.direction)
+                if dot(sub(mirror.vertex, source.position), source.direction) + lo < 0:
+                    return 'reflector enters the Source body half-space'
+                _, hi = patch_extent_along(mirror, sagittal, target.direction)
+                if dot(sub(mirror.vertex, target.position), target.direction) + hi > 0:
+                    return 'reflector enters the Target body half-space'
+            else:
+                found = body_violation(bodies, patch_samples(mirror, sagittal, 7), 'reflector', constraints.clearance)
+                if found:
+                    return found
         if constraints.envelope or constraints.keepouts:
             box = patch_world_aabb(mirror, sagittal)
             if constraints.envelope and not all(lo <= bl and bh <= hi for lo, hi, bl, bh in
@@ -229,6 +307,18 @@ def constraint_violation(ports, constraints, vertices, mirrors):
                 if gap <= 0 or gap < constraints.clearance:
                     return 'reflector inside a keep-out clearance'
     points = [source.position, *vertices, target.position]
+    if constraints.bodies is not None:  # P4c finite bodies: no beam may pass through a Port body
+        tail = CLEARANCE_TAIL_FACTOR / APERTURE_FACTOR
+        apertures = [0.0, *(min(m.half_aperture) * tail for m in mirrors), 0.0]
+        for j, (start, end) in enumerate(zip(points, points[1:])):
+            f = np.linspace(0, 1, 33)[1:-1]
+            line = np.array(start) + np.outer(f, np.subtract(end, start))
+            margin = np.minimum(apertures[j] * (1 - f) + apertures[j + 1] * f, 1e9)
+            for body in constraints.bodies:
+                own = (j == 0 and body.name == 'Source') or (j == len(points) - 2 and body.name == 'Target')
+                hit = body.contains(line, 0.0) if own else np.array([body.contains(q, r)[0] for q, r in zip(line, margin)])
+                if hit.any():
+                    return f'beam passes through the {body.name} body'
     for start, end in zip(points, points[1:]):
         for keepout in constraints.keepouts:
             if segment_hits_box(start, end, keepout):
@@ -292,7 +382,11 @@ def prescreen(ports, constraints, a, c, geometry):
     vertices, _, _, cosines = geometry
     if min(cosines) < constraints.min_cosine:
         return Point(a, c, 'geometry', 'incidence exceeds limit')
-    if constraints.port_halfspace:  # vertex-level test first; the patch extent is checked later
+    if constraints.bodies is not None:  # P4c finite bodies: vertex-level test first, patches later
+        found = body_violation(constraints.bodies, vertices, 'reflector')
+        if found:
+            return Point(a, c, 'constraint', found)
+    elif constraints.port_halfspace:  # vertex-level test first; the patch extent is checked later
         if dot(sub(vertices[1], ports.source.position), ports.source.direction) < 0:
             return Point(a, c, 'constraint', 'reflector enters the Source body half-space')
         if dot(sub(vertices[0], ports.target.position), ports.target.direction) > 0:
@@ -463,8 +557,12 @@ def grid_values(scale, n=None):
 def refine(ports, constraints, lam_n, point, metric, evaluator=None):
     """Continuous improvement of one objective on the feasible set, branch pair fixed."""
     evaluator = evaluator or evaluate_point
+    scale = norm(sub(ports.target.position, ports.source.position))
+    bounds = (math.log(0.01 * scale), math.log(4.0 * scale))  # stay inside the searched range (0.01–4 × separation)
 
     def cost(x):
+        if not all(bounds[0] <= v <= bounds[1] for v in x):
+            return 1e9
         found = evaluator(ports, constraints, math.exp(x[0]), math.exp(x[1]), lam_n, branch=point.branch)
         if not found or found[0].status != 'ok':
             return 1e9

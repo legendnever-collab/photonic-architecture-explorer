@@ -3,7 +3,7 @@ import type { Store } from './state';
 import type { AlignmentStats, Candidate, NonparaxialStudy, Result } from './types';
 
 type LensReview = NonNullable<Result['lens_review']>;
-import { STATUS_LABEL, el, fmt, nextStep, reasonLabel } from './util';
+import { STATUS_LABEL, el, fmt, nextStep, reasonLabel, familyLabel } from './util';
 
 const TITLES: Record<string, string> = {
   '비근축 η': '이차곡면 처방을 근축 근사 없이(각스펙트럼 + 실제 곡면 광선) 계산한 Scalar Overlap',
@@ -42,12 +42,15 @@ export class ResultsPanel {
     if (current.candidates.length) {
       this.root.append(this.table(current.candidates));
       const selected = this.store.selectedCandidate;
-      if (selected && selected.family !== 'lens_two_reflector') this.root.append(this.detail(selected));
+      if (selected && (selected.family === 'exact' || selected.family === 'near_match')) this.root.append(this.detail(selected));
     }
     if ((current.families ?? []).length > 1) this.root.append(this.familyCard(current.families!));
     if (current.lens_review) this.root.append(this.lensReview(current.lens_review));
     const chosen = this.store.selectedCandidate;
-    if (chosen?.family === 'lens_two_reflector') this.root.append(this.lensDetail(chosen));
+    if (chosen && !['exact', 'near_match', 'direct_free'].includes(chosen.family)) this.root.append(this.lensDetail(chosen));
+    if (chosen?.family === 'direct_free') this.root.append(el('section', { class: 'card', 'data-detail': chosen.id }, el('h3', {}, `${chosen.id} 상세`),
+      el('div', { class: 'muted' }, `두 Port가 한 축 위에 있어 소자 없이 ${fmt(chosen.metrics.total_path_mm, 3)} mm를 자유 전파합니다. `
+        + `Overlap η ${fmt(chosen.metrics.normalized_mode_overlap, 4)}(정확한 Gaussian, 축 회전 포함). 거리가 짧을수록 η가 1에 가깝고, 길면 직결 Lens 쌍을 봅니다.`)));
     if (chosen?.alignment) this.root.append(this.alignmentCard(chosen));
     if (current.nonparaxial_study?.cases?.length) this.root.append(this.study(current.nonparaxial_study));
     if (current.status === 'Fail' && this.store.state.doc.medium_block) this.root.append(this.whatifCard());
@@ -266,7 +269,7 @@ export class ResultsPanel {
       const kmax = c.metrics.max_abs_curvature_per_m;
       const row = el('tr', { class: c.id === selected?.id ? 'selected' : '', 'data-candidate': c.id, title: c.id },
         el('td', {}, String(c.rank)),
-        el('td', {}, el('span', { class: `family ${c.family}` }, c.family === 'exact' ? 'Exact' : c.family === 'lens_two_reflector' ? 'Lens + 2 반사면' : 'Near-match')),
+        el('td', {}, el('span', { class: `family ${c.family}` }, familyLabel(c.family))),
         el('td', {}, c.role_labels.join(' · ')),
         el('td', {}, fmt(c.metrics.total_path_mm, 3)), el('td', {}, fmt(c.metrics.normalized_mode_overlap, 4)),
         el('td', { 'data-nonparaxial': String(c.metrics.nonparaxial_overlap ?? ''),
