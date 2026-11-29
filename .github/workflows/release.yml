@@ -9,7 +9,7 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90  # P4c Families: tests ≈ 31 min + package browser check ≈ 40 min
     env:
       PYTHONUTF8: '1'
       PYTHONNOUSERSITE: '1'
