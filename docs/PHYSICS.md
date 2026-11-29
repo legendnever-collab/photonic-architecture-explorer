@@ -92,7 +92,7 @@ Near-match는 반사면마다 주축 각도와 두 곡률 좌표(±1 × Guard �
 2. 각 평면파 방향을 Source 점에서 나가는 광선으로 보고, 실제 이차곡면 Patch(Aperture로 잘림)를 지나 Target 면까지 추적한다.
    반사면이 두 Waist의 원거리(Rayleigh 거리보다 훨씬 멂)에 있으면 이 대응은 정상위상 근사로 정확하다(Debye 방식).
 3. 도착 평면파의 진폭은 Flux 보존 |A|√(k_z / q_z / J), 위상은 −kW, W = 광경로 − d'·x_r(Target 면 위 위치에 따른 기울기 보정).
-4. Target Mode의 각스펙트럼과 Parseval로 Overlap을 계산한다. 129² 방향 격자와 257² 격자의 차이가 1e-4 이하이면 수렴으로 본다.
+4. Target Mode의 각스펙트럼과 Parseval로 Overlap을 계산한다. 129² 방향 격자와 257² 격자의 차이가 1e-4 이하이면 수렴으로 본다. 아니면 513², 1025²(P5)까지 늘려 연속한 두 격자의 차이로 판정한다.
 
 포함: 큰 전파각의 정확한 위상, 경사 입사 반사면의 3차 이상 수차(Coma 등), Aperture 밖으로 나간 광선(별도 Power로 표시).
 제외: Aperture 모서리 회절, 편광·Vector 효과, Fresnel 반사 계수, 다중 반사, Glass 상면 통과의 비근축 수차(상면 통과는 근축 Coddington).
