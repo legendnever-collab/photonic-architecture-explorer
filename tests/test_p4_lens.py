@@ -201,9 +201,12 @@ class LensFamilyResultTest(unittest.TestCase):
         doc = json.loads((SCENARIOS / 'S3.json').read_text(encoding='utf-8'))
         doc['families'] = {'lens_two_reflector': 'off'}
         result = api.design(doc)
-        self.assertEqual(result['status'], 'Fail')
         self.assertIsNone(result['lens_review'])
-        self.assertEqual([r['key'] for r in result['families']], ['two_reflector'])
+        keys = [r['key'] for r in result['families']]
+        self.assertEqual(keys[0], 'two_reflector')
+        self.assertNotIn('lens_two_reflector', keys)  # P4c structures (e.g. Lens + one reflector) may still solve it
+        self.assertNotEqual(result['family'], 'lens_two_reflector')
+        self.assertEqual(next(r for r in result['families'] if r['key'] == 'two_reflector')['status'], 'Fail')
         doc = json.loads((SCENARIOS / 'S1.json').read_text(encoding='utf-8'))
         doc['families'] = {'lens_two_reflector': 'compare'}
         result = api.design(doc)

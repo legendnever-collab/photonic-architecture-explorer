@@ -250,7 +250,22 @@
       "id": "T5",
       "title": "T5 · SMF → 되돌아오는 SMF(U자, 1 mm 위)",
       "file": "T5.json",
-      "decision": "U-turn: Lens + three reflectors (P4c)",
+      "decision": "U-turn: Lens + two reflectors (P4c curvature rescue)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "lens_two_reflector",
+        "target": {
+          "status": "Computed",
+          "phase": "P4c"
+        }
+      }
+    },
+    {
+      "id": "T6",
+      "title": "T6 · T5 + Lens·두 반사면 끔 → 반사면 3개",
+      "file": "T6.json",
+      "decision": "U-turn without the Lens two-reflector Family: Lens + three reflectors (P4c)",
       "expect": {
         "status": "Computed",
         "min_candidates": 1,

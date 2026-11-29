@@ -187,6 +187,33 @@ Lens 정렬 연구와 Family 비교(4단계):
 S5는 Silicon Lens와 넓혀 가는 광선 부채꼴 맞춤, 가장자리 한쪽 차분 Jacobian으로 0.987~0.988(수렴)이 되었다. 같은 수정 후 P3·P4 표의 값은
 S2a-1310-glass 0.958 → 0.956, S4 0.994~0.999 → 0.995~0.999, S4-glass 0.987~0.992 → 0.985~0.991로 바뀌었고 나머지는 같다.
 
+## P4c(구조 확장)에서 추가한 검사
+
+`tests/test_p4c_topologies.py`, 시나리오 T1~T6, `scripts/check_app.py`(T1·T2·T6).
+
+| 대상 | 검사 |
+|---|---|
+| Port 몸체 | Fiber 원통 안·옆·앞 판정, 반공간 판정, auto 규칙(S1 → fiber, S3 → halfspace), `port_bodies` 검증 오류 경로, T3 배치에서 반공간이면 Fail·원통이면 Computed |
+| 직결 Overlap | 같은 Waist 자유 전파 η = 1/(1 + (D/2z_R)²)(1e-9), 축이 바뀐 타원 Mode Overlap = 두 1-D Overlap의 곱 |
+| 직결 Lens 쌍 | T1(2 mm) Family `direct_lens_pair`, 비근축 η ≥ 0.95, Lens 2개·반사면 0개, 경로 연속(1e-12 mm), JSON 직렬화 |
+| 반사면 1개 | 축 교점 a = c = 2 mm, SMF 단독은 3w·\|κ\| Guard Fail, Lens + 반사면 1개는 Computed ∧ η ≥ 0.95, 같은 η에서 소자가 적은 두 반사면 선택 |
+| 반사면 3개 | 동일평면 판정(어긋난 축 → 없음), T6 Family `lens_three_reflector`, 반사면 3개·가운데 곡률 0, 비근축 η ≥ 0.95 |
+| 곡률 구제 | T5 Family `lens_two_reflector`, `trigger = curvature`, 비근축 η ≥ 0.95 |
+| 안내 | T3에서 4개 구조 모두 비교, `topology` 안내에 "Port 몸체" 사유, 주된 거절 사유가 일반 문구보다 먼저 매칭 |
+| 화면 | Port 몸체 입력, T1 Lens 쌍(선택 행, Lens 상세, Lens 외곽 ≥ 2·반사면 0), T2 자유 전파 선택, T6 반사면 3개 도면·Family 표 |
+
+| 시나리오 | 배치 | 선택 Family | 최종 η(비근축) | 계산 시간 |
+|---|---|---|---|---|
+| T1 | SMF → SMF 직결 2 mm | 직결 Lens 쌍 | 1.000 | ≈ 10 s |
+| T2 | SMF → SMF 직결 20 µm | 직결(소자 없음) | 0.963 | ≈ 6 s |
+| T3 | Target 1 mm 위, −Z로 들어옴 | 두 반사면 Near-match | 0.214 | ≈ 40 s(4개 구조 사유 표시) |
+| T4 | Target이 Source 뒤 1 mm | 두 반사면 Near-match | 0.064 | ≈ 50 s |
+| T5 | U자(1 mm 위, −X) | Lens + 두 반사면(곡률 구제) | 1.000 | ≈ 40 s |
+| T6 | T5 + Lens·두 반사면 끔 | Lens + 반사면 3개 | 0.998 | ≈ 55 s |
+| S4 | 기존 | Exact(Fiber 몸체로 처음 통과) | — | — |
+
+나머지 S1~S5 결과와 기대값은 바뀌지 않았다(`build_scenarios.py` 전체 OK).
+
 ## 근거의 한계
 
 - 후보 생성은 Scalar Paraxial Gaussian(동일평면은 분리형, 비동일평면은 2×2 q-tensor) 범위다. Glass는 평면 상면 하나와 균질 굴절률만 모델링한다.

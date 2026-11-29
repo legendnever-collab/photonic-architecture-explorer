@@ -12,6 +12,7 @@ Family is not applied (q-tensor three-reflector relays are later work).
 """
 
 import math
+from collections import Counter
 
 import numpy as np
 
@@ -74,12 +75,11 @@ def _log_eta(q, qt, lam_n):
     return axis_log_eta(q, qt, lam_n)
 
 
-REJECTS = None  # a Counter while debugging
+REJECTS = Counter()  # rejection counts of the latest search (dominant reason goes into the failure text)
 
 
 def _reject(reason):
-    if REJECTS is not None:
-        REJECTS[reason] += 1
+    REJECTS[reason] += 1
 
 
 def evaluate(ports, constraints, a, c, p2, lam_n):
@@ -129,7 +129,7 @@ def evaluate(ports, constraints, a, c, p2, lam_n):
             slope = max(chains[0]['slope'] + chains[1]['slope'])
             divergence = max(chains[0]['divergence'] + chains[1]['divergence'])
             if slope > MAX_SLOPE or divergence > MAX_DIVERGENCE:
-                _reject('slope' if slope > MAX_SLOPE else 'divergence')
+                _reject('footprint/curvature guard (3w·|κ| > 0.15)' if slope > MAX_SLOPE else 'divergence guard')
                 continue
             mirrors = [Reflector(vertices[j], normals[j], (kt[j], ks[j]),
                                  (APERTURE_FACTOR * chains[0]['footprint'][j], APERTURE_FACTOR * chains[1]['footprint'][j]))
@@ -178,6 +178,7 @@ def search(ports, constraints, lam_n):
     n = plane(ports)
     if n is None:
         return None, 'the Ports are not coplanar with the fold plane normal to both sagittal axes'
+    REJECTS.clear()
     scale = norm(sub(t.position, s.position))
     e1 = s.direction
     e2 = unit(cross(n, e1))
@@ -199,7 +200,8 @@ def search(ports, constraints, lam_n):
             for p2 in corners + grid:
                 found += evaluate(ports, constraints, a, c, p2, lam_n)
     if not found:
-        return [], 'no exact three-reflector relay inside the guards and constraints on the searched grid'
+        top = f'; most rejected: {REJECTS.most_common(1)[0][0]}' if REJECTS else ''
+        return [], f'no exact three-reflector relay inside the guards and constraints on the searched grid{top}'
     # the shortest distinct routes (M2 more than 50 µm apart); long gentle detours are rarely what a package wants
     picks = []
     for r in sorted(found, key=lambda r: (r[0]['total_path_m'], r[0]['max_footprint_slope'])):

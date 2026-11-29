@@ -271,8 +271,10 @@ REASON_KO = (  # common Family failure reasons, in the order they are matched
     ('divergence', 'Port 발산각이 근축 Guard(0.1 rad)를 넘음'),
     ('no lens pair fits', 'Lens 두 개가 들어갈 거리가 부족함(Port에서 Rayleigh 거리 10배 + 두께)'),
     ('free-space overlap', '자유 전파만으로는 Overlap이 너무 낮음'),
-    ('body', 'Port 몸체(Fiber·칩)와 반사면 또는 Beam이 겹침'),
+    ('Body', 'Port 몸체(Fiber·칩, Lens 포함)와 반사면 또는 Beam이 겹침 — Port 간격이 Lens·반사면 크기에 비해 좁음'),
+    ('body', 'Port 몸체(Fiber·칩, Lens 포함)와 반사면 또는 Beam이 겹침 — Port 간격이 Lens·반사면 크기에 비해 좁음'),
     ('incidence', '입사각 한계(70°)를 넘음'),
+    ('clips a reflector', '다른 구간의 Beam이 반사면에 걸림'),
     ('three-reflector', '격자 안에서 반사면 3개 정해를 찾지 못함'),
     ('non-paraxial check', '비근축 검산(η ≥ 0.95)을 통과하지 못함'),
     ('No valid two-reflector', '반사면 2개 정해·Near-match가 Guard와 제약 안에 없음'),
@@ -280,19 +282,27 @@ REASON_KO = (  # common Family failure reasons, in the order they are matched
 
 
 def _reason_ko(reason):
-    for key, text in REASON_KO:
-        if key in (reason or ''):
-            return text
+    reason = reason or ''
+    for part in (reason.split('most rejected:')[-1], reason):  # the dominant rejection first, then the whole text
+        for key, text in REASON_KO:
+            if key in part:
+                return text
     return reason or '사유 없음'
 
 
 def topology_guidance(families, status):
-    """P4c: one line per structure tried, so a failure says which structures were tried and why each failed."""
-    if status == 'Computed' or len(families) < 2:
+    """P4c: one line per structure tried, so a weak result says which structures were tried and why each fell short."""
+    best = max((f.get('best_eta') or 0 for f in families if f.get('status') == 'Computed'), default=0)
+    if len(families) < 2 or (status == 'Computed' and best >= lens_module.LENS_ACCEPT_ETA):
         return []
-    parts = [f"{f['label']}: {_reason_ko(f.get('reason'))}" for f in families]
+
+    def line(f):
+        if f.get('status') == 'Computed':
+            return f"{f['label']}: 최고 η {f.get('best_eta') or 0:.3f}(Near-match)"
+        return f"{f['label']}: {_reason_ko(f.get('reason'))}"
     return [{'kind': 'topology', 'phase': 'P4c', 'level': 'warn', 'values': {'families': [f['key'] for f in families]},
-             'message': '시도한 구조와 실패 이유 — ' + ' / '.join(parts) + '. 배치를 바꾸거나 Port 몸체·Envelope 제약을 확인하세요.'}]
+             'message': '시도한 구조와 결과 — ' + ' / '.join(line(f) for f in families)
+             + '. Port 간격을 넓히거나 방향을 바꾸거나, Port 몸체·Envelope 제약을 확인하세요.'}]
 
 
 def extra_families(engine_input, constraints, problem, tolerances=None, need_more=False):

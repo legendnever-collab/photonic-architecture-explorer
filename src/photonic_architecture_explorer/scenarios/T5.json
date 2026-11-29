@@ -2,7 +2,7 @@
   "schema": "pae.design/1",
   "title": "T5 · SMF-28 → SMF-28, U-turn 1 mm above",
   "scenario": "T5",
-  "description": "Target 1 mm above the Source, travelling back (−X): two refocusing reflectors exceed 3w·|κ|.",
+  "description": "Target 1 mm above the Source, travelling back (−X): two refocusing reflectors alone exceed 3w·|κ|.",
   "wavelength_nm": 1310.0,
   "ambient_index": 1.0,
   "ports": {

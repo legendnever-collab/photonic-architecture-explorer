@@ -175,10 +175,16 @@ SCENARIOS = [
          port('smf28-ultra-1310', [0, 0, 0], X), port('smf28-ultra-1310', [-1.0, 0, 1.0], Z),
          'Target 1 mm behind the Source plane, travelling +Z.'),
      {'status': 'Computed', 'min_candidates': 1, 'target': {'status': 'Computed', 'phase': 'P4c'}}),
-    ('T5', 'T5 · SMF → 되돌아오는 SMF(U자, 1 mm 위)', 'T5.json', 'U-turn: Lens + three reflectors (P4c)',
+    ('T5', 'T5 · SMF → 되돌아오는 SMF(U자, 1 mm 위)', 'T5.json', 'U-turn: Lens + two reflectors (P4c curvature rescue)',
      doc('T5', 'T5 · SMF-28 → SMF-28, U-turn 1 mm above', 1310.0,
          port('smf28-ultra-1310', [0, 0, 0], X), port('smf28-ultra-1310', [0.0, 0, 1.0], [-1.0, 0.0, 0.0]),
-         'Target 1 mm above the Source, travelling back (−X): two refocusing reflectors exceed 3w·|κ|.'),
+         'Target 1 mm above the Source, travelling back (−X): two refocusing reflectors alone exceed 3w·|κ|.'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'lens_two_reflector', 'target': {'status': 'Computed', 'phase': 'P4c'}}),
+    ('T6', 'T6 · T5 + Lens·두 반사면 끔 → 반사면 3개', 'T6.json', 'U-turn without the Lens two-reflector Family: Lens + three reflectors (P4c)',
+     {**doc('T6', 'T6 · SMF-28 → SMF-28, U-turn, three reflectors', 1310.0,
+            port('smf28-ultra-1310', [0, 0, 0], X), port('smf28-ultra-1310', [0.0, 0, 1.0], [-1.0, 0.0, 0.0]),
+            'T5 with families.lens_two_reflector = off: the search falls back to three reflectors (flat middle fold).'),
+      'families': {'lens_two_reflector': 'off'}},
      {'status': 'Computed', 'min_candidates': 1, 'family': 'lens_three_reflector', 'target': {'status': 'Computed', 'phase': 'P4c'}}),
 ]
 

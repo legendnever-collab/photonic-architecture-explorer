@@ -78,9 +78,9 @@ class AberrationTest(unittest.TestCase):
     def test_coma_cancels_in_a_z_fold_and_adds_in_a_u_turn(self):
         z_fold = self.design([4.0, 0.0, 2.0], [1.0, 0.0, 0.0])
         same_sense = self.design([2.0, 0.0, 2.0], [0.0, 0.0, 1.0])  # S1
-        for c in z_fold['candidates']:
+        for c in [c for c in z_fold['candidates'] if c['family'] == 'exact']:
             self.assertGreater(c['metrics']['nonparaxial_overlap'], 0.999)
-        for c in same_sense['candidates']:
+        for c in [c for c in same_sense['candidates'] if c['family'] == 'exact']:  # P4c may list a lens + one-reflector too
             self.assertEqual(c['metrics']['normalized_mode_overlap'], 1.0)
             self.assertLess(c['metrics']['nonparaxial_overlap'], 0.7)
         self.assertIn('nonparaxial', {g['kind'] for g in same_sense['guidance']})

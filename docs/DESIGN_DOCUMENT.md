@@ -57,11 +57,27 @@ Workspace, API, 시나리오 Fixture가 주고받는 단일 입력 기록이다.
 
 | 필드 | 의미 |
 |---|---|
-| `port_body_halfspace` | 기본 `true`. Port 본체(Fiber·Chip)가 각 기준면 뒤쪽 반공간을 차지한다고 가정하고, 반사면과 광로가 들어가지 못하게 한다 |
+| `port_body_halfspace` | 기본 `true`. `false`면 모든 Port 몸체를 끈다(`port_bodies`보다 우선) |
+| `port_bodies` | P4c. Port별 몸체 `{"source": {...}, "target": {...}}`. 아래 표 참고. 생략하면 `auto` |
 | `envelope_mm` | 반사면 Patch 전체와 주광선이 이 World AABB 안에 있어야 한다 |
 | `keepouts_mm` | 반사면 Patch가 `clearance_um`보다 가까이 가면 안 되고, 주광선이 지나가면 안 되는 AABB 목록 |
 | `max_incidence_deg` | 0 초과 70 이하. Frozen Guard(70°)를 더 좁힐 수만 있다 |
 | `min_radius_of_curvature_mm` | 곡면 축의 \|R\| 하한(제작성). `null`이면 제한 없음 |
+
+**Port 몸체 `port_bodies`(P4c)**: 반사면 Patch, Lens 외곽, 다른 구간의 Beam(가장자리 여유 포함)이 몸체 안에 들어가면 후보에서 뺀다.
+Port 자신의 첫·마지막 구간은 여유 0으로 본다.
+
+| `kind` | 몸체 | 추가 항목 |
+|---|---|---|
+| `auto` (기본) | SMF·Fiber Preset → `fiber`, 그 외(Chip·Laser·도파로) → `halfspace` | — |
+| `fiber` | Port 끝면에서 뒤쪽(Source는 −방향, Target은 진행 방향)으로 뻗는 원통 | `diameter_um`(기본 125, Ferrule은 1250), `length_mm`(기본 무한) |
+| `box` | 끝면 뒤 직육면체, 단면 중심 = Port | `width_um`(sagittal), `height_um`(tangential), 기본 2000; `length_mm` |
+| `halfspace` | 끝면 뒤 반공간 전체(P4b까지의 규칙) | — |
+| `none` | 몸체 없음 | — |
+
+```json
+"constraints": {"port_bodies": {"source": {"kind": "fiber", "diameter_um": 125}, "target": {"kind": "box", "width_um": 500, "height_um": 300}}}
+```
 
 Envelope·Keep-out은 엔진 입력의 `package`(available_volume, keepout_bodies, required_clearance_m)로도 전달되어
 기존 Adapter가 후보마다 독립적으로 다시 검사한다.
@@ -97,9 +113,12 @@ Envelope·Keep-out은 엔진 입력의 `package`(available_volume, keepout_bodie
 
 | 값 | 의미 |
 |---|---|
-| `auto`(기본) | Lens 없는 두 반사면이 발산각 Guard로 실패할 때만 Micro-lens Family를 계산 |
+| `auto`(기본) | Lens 없는 두 반사면이 발산각 Guard로 실패할 때 Micro-lens Family를 계산. P4c: 두 반사면이 다른 이유(곡률 Guard 등)로 실패하거나 Near-match(최종 η < 0.95)뿐이어도 계산한다(발산각 > 0.02 rad인 Port에 Lens, `lens_review.trigger = "curvature"`) |
 | `compare` | 두 반사면이 성공해도 Lens Family를 함께 계산(발산각 > 0.02 rad인 모든 Port에 Lens). 수십 초 걸림 |
 | `off` | Lens Family를 계산하지 않음 |
+
+반사면 0·1·3개 Family(P4c)는 스위치 없이 자동이다. 직결·반사면 1개는 기하가 맞으면(두 축이 한 직선 위 / 두 축이 Port 앞에서 만남) 항상 계산하고,
+반사면 3개는 더 단순한 구조에서 채택(η ≥ 0.95) 후보가 없을 때만 계산한다.
 
 ### 정렬 공차 `tolerances` (선택, P4b)
 
@@ -121,9 +140,11 @@ Design Document를 받아 `pae.whatif/1`을 돌려준다. `whatif.rows[]`는 항
 | `status` | `Computed`, `Fail`, `Uncomputed`, `Invalid`(입력 오류), `Preview` |
 | `document_sha256` | 입력 문서의 정규화 JSON SHA-256 |
 | `ports.ports[]` | 기준면, t/s 축, 축별 Mode(반경, Waist, Rayleigh range, 발산각), 발산각 Guard와 통과에 필요한 최소 Waist MFD |
-| `family` | 선택된 Family의 후보 종류: `exact`(두 축 q 일치, η = 1), `near_match`(Guard 안 Overlap 최대, η < 1), `lens_two_reflector`(Micro-lens + 두 반사면) |
+| `family` | 선택된 Family의 후보 종류: `exact`(두 축 q 일치, η = 1), `near_match`(Guard 안 Overlap 최대, η < 1), `lens_two_reflector`(Micro-lens + 두 반사면), P4c: `direct_free`(소자 없음), `direct_lens_pair`(직결 Lens 2개), `single_reflector`, `lens_single_reflector`, `three_reflector`, `lens_three_reflector` |
 | `families[]` | 계산한 Family별 상태, 후보 수, 최고 최종 η, 반사면 정렬 최악 손실, Lens 1 dB 편심 허용치, 소자 수, `selected`와 이유. 규칙: 최고 η, 단 0.01 이내면 소자가 적은 Family |
-| `lens_review` | Lens Family의 모든 후보(미채택 포함), 실행한 θ', 실패 사유, 채택 규칙 |
+| `lens_review` | Lens Family의 모든 후보(미채택 포함), 실행한 θ', 실패 사유(주된 거절 사유 포함), 채택 규칙, `trigger`(P4c 곡률 구제일 때 `curvature`) |
+| `extra_families[]` | P4c. 반사면 0·1·3개 Family의 상태, 사유, 후보 수, 최고 η, 소자 수. 채택 후보는 `candidates[]`에 들어가고 `families[]`에서 함께 비교된다 |
+| `guidance[]` 중 `kind = "topology"` | P4c. 결과가 약할 때(Fail 또는 최고 η < 0.95) 시도한 구조마다 결과 한 줄(Near-match η 또는 주된 실패 사유) |
 | `candidates[].alignment` | 동시 오차 연구: Passive(중앙값·90 %·99 % 손실 dB, 1 dB·0.5 dB 이내 비율), Active 보정 후보(소자, 위치/기울기, 같은 통계, 최대 보정량, 범위 안 여부), 단일 오차 손실, 사용한 공차 |
 | `candidates[].lens_pose` | Lens 후보: Lens별 ±1 µm 편심·축 방향, ±1 mrad 기울기 손실 [dB], 1 dB 허용치, 반사면 ±5 µm·±1 mrad 최악 손실(비근축, 65²) |
 | `candidates[].scene.lenses[]` | Lens 외곽선, 재료·출처, f, 두께, Clear 반경, Port 거리, 무코팅 투과 |

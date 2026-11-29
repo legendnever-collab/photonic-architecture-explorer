@@ -565,7 +565,11 @@ def lens_family(engine_document, constraints, guard=0.1, options=LENS_EXPANSION_
                          'nonparaxial_check': fit['check'], 'fit_history': fit['history'],
                          'lenses': [lens_record(l, getattr(ports, l.side)) for l in fitted],
                          'reflector_terms': [[{'u_power': m, 'v_power': n, 'coefficient_si': c} for m, n, c in p] for p in fit['poly']]})
-        runs.append({'theta_out_rad': theta, 'status': report['status'], 'reason': report.get('reason'),
+        reason = report.get('reason')
+        counts = (report.get('search') or {}).get('screening_counts') or {}
+        if report['status'] == 'Fail' and counts:  # P4c: name the dominant rejection (e.g. a lens-enlarged Port body)
+            reason = f"{reason}; most rejected: {max(counts, key=counts.get)}"
+        runs.append({'theta_out_rad': theta, 'status': report['status'], 'reason': reason,
                      'lenses': [lens_record(l, getattr(ports, l.side)) for l in lenses], 'candidates': rows})
         if any(r['status'] == 'Computed' and r['nonparaxial_check']['normalized_mode_overlap'] >= LENS_ACCEPT_ETA
                for r in rows if 'nonparaxial_check' in r):

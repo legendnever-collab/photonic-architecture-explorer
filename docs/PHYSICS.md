@@ -208,6 +208,27 @@ S2b-1550-glass-deep(0.3 mm 가정)과 일치한다.
 Lens 없는 두 반사면이 Guard에서 실패했을 때만 돌고, 이 경우 결과는 Computed, Family `lens_two_reflector`, 사유는 `Lens Family:`로 시작한다.
 근축 Guard가 아니라 비근축 검산으로 채택하는 유일한 Family다. 모든 Lens 후보(미채택 포함)는 `lens_review`에도 남는다.
 
+## 반사면 수가 다른 구조 (P4c)
+
+두 반사면은 a, c 두 길이로 배치가 정해지는 한 가지 구조다. P4c는 다음 구조를 같은 Guard·제약·비근축 채택 규칙으로 더한다.
+
+| 구조 | 기하 조건 | 설계 | 비고 |
+|---|---|---|---|
+| 직결 자유 전파 | 두 축이 한 직선(측면 ≤ 1 µm, 각도 ≤ 1 mrad), 마주 봄 | 거리 D 전파 후 일반 비점수차 Overlap η = 4√(det ReA₁ det ReA₂)/\|det(A₁ + Ā₂)\| | 같은 Waist면 η = 1/(1 + (D/2z_R)²). η ≥ 0.05면 표시 |
+| 직결 Lens 쌍 | 위와 같음, Port마다 Rayleigh 거리 10배 + 두께 + 20 µm 간격이 들어감 | 양쪽 Aplanatic Lens(θ' 0.005~0.05)로 Collimate, 가운데는 자유 전파 | S1 2 mm η 1.000. 타원 Mode(S5)는 회전 대칭 Lens로 0.85 |
+| 반사면 1개 | 두 축이 Port 앞에서 만남 | 실수 Power P = Re(Q_in − Q_req) 대각, κ_t = P_t cosθ/2, κ_s = P_s/(2cosθ) | SMF는 3w·\|κ\| ≈ Port 발산각의 3~4배라 대개 Guard 초과 → Lens + 반사면 1개 |
+| 반사면 3개 | 두 Port와 두 축이 한 평면, Sagittal 축이 평면에 수직 | 가운데 M2를 평면 반사면으로 두면 동일평면에서 q가 안 바뀌므로 `power_pairs(a, b₁ + b₂, c)`. a, c 12 × 12 로그 격자 × M2 위치(직각 모서리 2 + 평면 10 × 10) | U자·뒤로 가는 배치. 최단 경로 3개. 더 단순한 구조가 모두 실패할 때만(20~90 s) |
+
+**곡률 구제(P4c)**: 두 반사면이 3w·\|κ\| Guard에서 막히는 것은 반사면 위 Beam이 작은데 강한 곡률로 다시 모아야 하기 때문이다. Port 앞 Lens가 Mode를
+키우면(θ' 0.005~0.01) 같은 위치에서 완만한 곡률로 맞출 수 있다. 그래서 두 반사면이 Fail 또는 Near-match뿐이면 Lens Family를 발산각 > 0.02 rad인 Port에
+붙여 계산한다. 채택은 P4와 같은 비근축 규칙(수렴 ∧ η ≥ 0.95 ∧ 제약 통과)이다. Frozen Guard는 그대로다.
+
+**Port 몸체(P4c)**: 이전에는 각 Port 끝면 뒤 반공간 전체를 막아서, 예를 들어 Target이 Source 축 위쪽에서 아래로 들어오면 Target 뒤 반공간이
+Source 축을 덮어 해가 없었다. 이제 SMF는 Ø125 µm 원통(뒤로 무한), Chip은 반공간 또는 지정한 직육면체다. Lens가 있으면 몸체는 Lens 꼭짓점에서 시작하고
+지름은 Lens 외경의 1.1배다. 따라서 Port 간격이 Lens·반사면 Aperture에 비해 좁으면(T3·T4, 1 mm) Lens 구조도 몸체와 겹친다.
+
+선택 규칙은 P4와 같다(최고 최종 η, 0.01 이내면 소자가 적은 쪽). 소자 수: 직결 0·2, 반사면 1개 1 + Lens 수, 두 반사면 2, Lens + 두 반사면 2 + Lens 수, 반사면 3개 3·5.
+
 ## Mode Overlap
 
 η_mode=|∫E_target* E_incident dA|² / (∫|E_target|² dA ∫|E_incident|² dA).

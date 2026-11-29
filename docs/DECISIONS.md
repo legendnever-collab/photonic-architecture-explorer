@@ -3,6 +3,17 @@
 새 항목을 위에 추가한다. 항목당 10줄 이내: 새로 가능해진 설계 판단, 주요 기술 선택, 남은 한계.
 2026-11-24 이전의 Milestone 기록(M1~M7-R28)은 [history/](history/)에 있다.
 
+## 2026-11-29 · P4c 구조 확장 (`phase/p4c-topologies`)
+
+- **계기(사용자 질문)**: Port 간격 1 mm 이하, +X → +X 직결, Target이 Source 뒤 등에서 값이 안 나오는 이유. 원인은 두 반사면만 탐색하던 것,
+  Port 뒤 반공간 전체를 몸체로 막던 것, 실패 사유가 두 반사면 하나뿐이던 것.
+- **Port 몸체**: `constraints.port_bodies`(auto/fiber/box/halfspace/none). auto = SMF Preset은 Ø125 µm Fiber 원통, 그 외는 반공간(이전 방식).
+  Lens가 붙은 쪽은 Lens 꼭짓점부터 몸체로 본다(지름 1.1 × Lens). S4는 Fiber 몸체로 Exact가 나온다.
+- **Family**: 직결(자유 전파·Lens 쌍), 반사면 1개(+Lens), 반사면 3개(가운데 평면, +Lens)를 더했다. 반사면 3개는 더 단순한 구조가 모두 실패할 때만(20~90 s).
+  두 반사면이 곡률 Guard에서 막히거나 Near-match뿐이면 Lens Family를 자동으로 돌린다(같은 비근축 채택 규칙). Frozen Guard는 바꾸지 않았다.
+- **안내**: 결과가 약하면(Fail 또는 η < 0.95) 시도한 구조마다 결과·주된 거절 사유를 한 줄로 보인다.
+- **한계**: 반사면 3개는 동일평면·가운데 평면 반사면만. 한쪽 Lens만 쓰는 조합, Cylindrical Lens(S5 직결 0.85)는 하지 않았다. T3·T4(1 mm)는 Lens·반사면이 Fiber 몸체와 겹쳐 여전히 Near-match.
+
 ## 2026-11-25 · P4b 종료, v0.4.0 Release (PR #67 병합)
 
 - **사용자 결정**: Cylindrical Lens는 하지 않고 병합·Release. 근거: Port 바로 앞 Lens의 1 dB 편심 허용치 ≈ 0.48 × 그 축의 Port Waist로

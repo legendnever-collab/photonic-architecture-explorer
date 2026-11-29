@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 from photonic_architecture_explorer import api, direct, single, three  # noqa: E402
-from photonic_architecture_explorer.design_document import (port_bodies, search_constraints,  # noqa: E402
+from photonic_architecture_explorer.design_document import (port_bodies,  # noqa: E402
                                                              to_engine_problem, validate_document)
 from photonic_architecture_explorer.external import adapt_ports  # noqa: E402
 from photonic_architecture_explorer.search import PortBody  # noqa: E402
@@ -124,8 +124,14 @@ class ThreeTest(unittest.TestCase):
         skew = adapt_ports(to_engine_problem(moved('S1', [1.0, 0.5, 1.0], [0, 0, 1]))['engine'])
         self.assertIsNone(three.plane(skew))
 
-    def test_u_turn_needs_lens_and_three_reflectors(self):
+    def test_u_turn_lens_rescues_two_reflectors(self):
         result = api.design(load('T5'))
+        self.assertEqual(result['family'], 'lens_two_reflector')  # curvature failure → Port lens (P4c rescue)
+        self.assertGreaterEqual(result['candidates'][0]['metrics']['nonparaxial_overlap'], 0.95)
+        self.assertEqual(result['lens_review']['trigger'], 'curvature')
+
+    def test_u_turn_needs_lens_and_three_reflectors(self):
+        result = api.design(load('T6'))
         self.assertEqual(result['status'], 'Computed')
         self.assertEqual(result['family'], 'lens_three_reflector')
         best = result['candidates'][0]
@@ -137,14 +143,18 @@ class ThreeTest(unittest.TestCase):
 
 
 class GuidanceTest(unittest.TestCase):
-    def test_failure_lists_every_structure_tried(self):
-        doc = moved('S1', [-1.0, 0, 0.5], [0, 0, 1])
-        result = api.design(doc)
-        if result['status'] == 'Fail':
-            kinds = {g['kind'] for g in result['guidance']}
-            self.assertIn('topology', kinds)
-            message = next(g['message'] for g in result['guidance'] if g['kind'] == 'topology')
-            self.assertIn('시도한 구조', message)
+    def test_weak_result_lists_every_structure_tried(self):
+        result = api.design(load('T3'))  # tight 1 mm fold: lenses and reflectors collide with the fibre bodies
+        rows = {r['key'] for r in result['families']}
+        self.assertTrue({'two_reflector', 'lens_two_reflector', 'three_reflector', 'lens_three_reflector'} <= rows)
+        message = next(g['message'] for g in result['guidance'] if g['kind'] == 'topology')
+        self.assertIn('시도한 구조', message)
+        self.assertIn('Port 몸체', message)
+
+    def test_reason_mapping_prefers_the_dominant_rejection(self):
+        text = api._reason_ko('No valid two-reflector candidate; most rejected: constraint: reflector enters the Target body')
+        self.assertIn('Port 몸체', text)
+        self.assertIn('곡률', api._reason_ko('slope: footprint/curvature guard exceeded'))
 
 
 if __name__ == '__main__':
