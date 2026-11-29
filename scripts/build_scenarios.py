@@ -195,9 +195,53 @@ UNSUPPORTED = [
 ]
 
 
-def main():
+def write_outputs(root, sid, title, document, result, gallery):
+    """P5 Gate: the design-output files of the selected candidate, unpacked under root/sid."""
+    from photonic_architecture_explorer.app import VERSION
+    from photonic_architecture_explorer.outputs import assembly, export
+    if not result['candidates']:
+        gallery.append({'id': sid, 'title': title, 'status': result['status'], 'files': []})
+        return
+    _, files = export.files(document, result, version=VERSION, date='2026-01-01')  # fixed date: reproducible files
+    folder = root / sid
+    for path, data in files.items():
+        target = folder / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data.encode('utf-8') if isinstance(data, str) else data)
+    asm = assembly.build(document, result)
+    gallery.append({'id': sid, 'title': title, 'status': result['status'], 'family': asm.family,
+                    'candidate': asm.candidate['id'], 'files': sorted(files),
+                    'interferences': [list(x) for x in assembly.interferences(asm)]})
+
+
+def write_gallery(root, gallery):
+    import html
+    rows = []
+    for g in gallery:
+        if not g['files']:
+            rows.append(f"<tr><td>{g['id']}</td><td>{html.escape(g['title'])}</td><td>{g['status']}</td><td colspan=3>후보 없음</td></tr>")
+            continue
+        clash = ', '.join(f'{a}–{b} ({k})' for a, b, k in g['interferences']) or '—'
+        rows.append(f"<tr><td>{g['id']}</td><td>{html.escape(g['title'])}</td><td>{g['status']} · {g['family']}</td>"
+                    f"<td><a href='{g['id']}/figures/FIG1_perspective.svg'><img src='{g['id']}/figures/FIG1_perspective.svg' width=260></a></td>"
+                    f"<td><a href='{g['id']}/drawing/dimensions.svg'>치수 도면</a><br><a href='{g['id']}/report.html'>보고서</a><br>"
+                    f"<a href='{g['id']}/model/assembly.gltf'>glTF</a></td><td>{clash}</td></tr>")
+    (root / 'index.html').write_text(
+        "<!DOCTYPE html><meta charset='utf-8'><title>P5 Gate — 시나리오별 설계 산출물</title>"
+        "<style>body{font-family:'Arial Narrow',Arial,'Malgun Gothic';background:#fff}table{border-collapse:collapse}"
+        "td,th{border:1px solid #888;padding:4px;vertical-align:top}</style><h1>P5 Gate — 시나리오별 설계 산출물</h1>"
+        "<table><tr><th>ID</th><th>시나리오</th><th>결과</th><th>FIG. 1</th><th>파일</th><th>반사면 Patch 교차</th></tr>"
+        + ''.join(rows) + '</table>', encoding='utf-8')
+    (root / 'gallery.json').write_text(json.dumps(gallery, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+
+
+def main(argv=None):
+    import argparse
+    parser = argparse.ArgumentParser(description='Regenerate the scenario fixtures (and optionally the P5 design outputs)')
+    parser.add_argument('--outputs', type=Path, help='write every scenario\'s design outputs (P5 Gate) here')
+    args = parser.parse_args(argv)
     OUT.mkdir(parents=True, exist_ok=True)
-    index = []
+    index, gallery = [], []
     for sid, title, filename, decision, document, expect in SCENARIOS:
         (OUT / filename).write_text(json.dumps(document, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
         result = design(document)
@@ -210,9 +254,14 @@ def main():
         print(f'{sid:9s} {observed["status"]:9s} {observed["family"] or "-":10s} candidates={observed["candidates"]} '
               f'{"OK" if ok else "MISMATCH"}  {observed["reason"]}')
         index.append({'id': sid, 'title': title, 'file': filename, 'decision': decision, 'expect': expect})
+        if args.outputs:
+            write_outputs(args.outputs, sid, title, document, result, gallery)
     index += UNSUPPORTED
     (OUT / 'index.json').write_text(json.dumps({'schema': 'pae.scenarios/1', 'scenarios': index},
                                                indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    if args.outputs:
+        write_gallery(args.outputs, gallery)
+        print(f'P5 outputs: {args.outputs / "index.html"}')
 
 
 if __name__ == '__main__':

@@ -294,14 +294,21 @@ def overlap(*args, grid=GRID):
 
 def check(source_q, source_basis, source_position, source_direction, target_q, target_basis, target_position,
           target_direction, mirrors, k, half_angle):
-    """η at GRID and 2·GRID−1 points per axis; converged when they agree to 1e-4."""
+    """η at GRID and 2·GRID−1 points per axis; converged when two successive grids agree to 1e-4.
+
+    Strongly varying phase (large corrections, several aspheric lenses and reflectors) gets up to two more
+    doublings (513², then 1025²; P5: the 1025² step settles five-element relays whose 257²→513² change is just
+    above the limit). The limit itself is unchanged.
+    """
     args = (source_q, source_basis, source_position, source_direction, target_q, target_basis, target_position,
             target_direction, mirrors, k, half_angle)
     coarse = overlap(*args, grid=GRID)
     fine = overlap(*args, grid=2 * GRID - 1)
     change = abs(fine['eta'] - coarse['eta'])
-    if change > CONVERGENCE_LIMIT:  # strongly varying phase (e.g. large corrections): one more doubling
-        coarse, fine = fine, overlap(*args, grid=4 * GRID - 3)
+    for factor in (4, 8):
+        if change <= CONVERGENCE_LIMIT:
+            break
+        coarse, fine = fine, overlap(*args, grid=factor * (GRID - 1) + 1)
         change = abs(fine['eta'] - coarse['eta'])
     valid = fine['folded_power_fraction'] <= FOLD_LIMIT and fine['eta'] <= 1 + CONVERGENCE_LIMIT
     return {'status': ('Computed' if change <= CONVERGENCE_LIMIT else 'Unconverged') if valid else 'Invalid',

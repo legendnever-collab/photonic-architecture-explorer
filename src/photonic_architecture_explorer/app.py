@@ -24,8 +24,9 @@ from . import api
 from .design_document import SCHEMA
 from .presets import load_presets
 
-VERSION = '0.5.0'
+VERSION = '0.6.0'
 MAX_BODY = 2 * 1024 * 1024
+MAX_EXPORT_BODY = 16 * 1024 * 1024  # P5 export carries the document and the full result
 PACKAGE = resources.files(__package__)
 
 
@@ -91,17 +92,39 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        handlers = {'/api/preview': api.preview, '/api/design': api.design, '/api/whatif': api.whatif}
+        handlers = {'/api/preview': api.preview, '/api/design': api.design, '/api/whatif': api.whatif, '/api/export': None}
         if path not in handlers:
             return self._send(404, {'error': 'unknown endpoint'})
+        limit = MAX_EXPORT_BODY if path == '/api/export' else MAX_BODY
         length = int(self.headers.get('Content-Length') or 0)
-        if length <= 0 or length > MAX_BODY:
-            return self._send(413 if length > MAX_BODY else 400, {'error': 'JSON body of at most 2 MB required'})
+        if length <= 0 or length > limit:
+            return self._send(413 if length > limit else 400, {'error': f'JSON body of at most {limit // 2**20} MB required'})
         try:
             document = json.loads(self.rfile.read(length).decode('utf-8'))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             return self._send(400, {'error': f'invalid JSON: {exc}'})
+        if path == '/api/export':
+            return self._export(document)
         return self._send(200, handlers[path](document))
+
+    def _export(self, request):
+        """P5 design outputs: {document, result, candidate_id?, kinds?} → ZIP."""
+        from .outputs import export
+        if not isinstance(request, dict) or not isinstance(request.get('document'), dict) or not isinstance(request.get('result'), dict):
+            return self._send(400, {'error': 'document and result objects are required'})
+        kinds = tuple(k for k in (request.get('kinds') or export.KINDS) if k in export.KINDS) or export.KINDS
+        try:
+            name, data = export.bundle(request['document'], request['result'], request.get('candidate_id'), kinds, VERSION)
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            return self._send(422, {'error': f'cannot export this result: {exc}'})
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/zip')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Content-Disposition', f'attachment; filename="{name}"')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.end_headers()
+        self.wfile.write(data)
 
 
 def make_server(port=8770):

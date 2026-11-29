@@ -21,7 +21,7 @@ jobs:
       - run: python -m pip install -e '.[test]'
       - run: python scripts/validate.py
       - run: pae-design examples/m5a_two_ports.json --output-dir results/runtime-m5a-ci
-      - run: python scripts/build_scenarios.py
+      - run: python scripts/build_scenarios.py --outputs results/p5-outputs  # P5 Gate: every scenario's design outputs
       - name: Scenario fixtures are current
         run: git diff --exit-code -- src/photonic_architecture_explorer/scenarios
       - uses: actions/upload-artifact@v4
