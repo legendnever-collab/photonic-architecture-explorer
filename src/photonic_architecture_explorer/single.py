@@ -249,7 +249,7 @@ def with_lenses(engine_document, ports, constraints, tolerances=None):
             lens_module.extend_scene(rec['scene'], l, getattr(ports, l.side))
         constraint = None
         for entry in rec['scene']['lenses']:
-            points = np.array([q for line in entry['outline_mm'] for q in line]) * 1e-3
+            points = lens_module.body_points(entry)
             found_violation = surface_violation(ports, constraints, points) if constraints is not None else None
             found_violation = found_violation or lens_module.obstruction(rec['scene'], entry)
             if found_violation and constraint is None:

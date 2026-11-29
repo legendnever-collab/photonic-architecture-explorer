@@ -211,7 +211,7 @@ export class ResultsPanel {
     const head = el('tr', {}, ...['Lens', '재료 · n', 'f [µm]', '중심 두께 [µm]', 'Clear Ø [µm]', 'Port→Lens [µm]', '출사 방향 잔차 [mrad]', '사인 조건 오차 [nm]', '통과 sin', '무코팅 투과'].map((h) => el('th', {}, h)));
     const rows = lenses.map((l, i) => {
       const k = checks[i];
-      return el('tr', { 'data-lens-material': l.material ?? '' }, el('td', {}, `${l.id} (${l.side === 'source' ? 'Source' : 'Target'})`),
+      return el('tr', { 'data-lens-material': l.material ?? '' }, el('td', {}, `${l.id} (${l.side === 'source' ? 'Source' : l.side === 'target' ? 'Target' : 'Cylindrical, 한 축'})`),
         el('td', { title: l.material_source ?? '' }, `${l.material ?? '—'} · ${fmt(l.relative_index, 4)}`), el('td', {}, fmt(l.focal_length_um, 1)),
         el('td', {}, fmt(l.thickness_um, 1)), el('td', {}, fmt(2 * l.clear_radius_um, 0)), el('td', {}, fmt(l.port_distance_um, 2)),
         el('td', {}, k ? fmt(k.max_direction_rad * 1e3, 3) : '—'),

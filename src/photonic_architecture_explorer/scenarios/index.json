@@ -226,6 +226,7 @@
       "expect": {
         "status": "Computed",
         "min_candidates": 1,
+        "family": "near_match",
         "target": {
           "status": "Computed",
           "phase": "P4c"
@@ -240,6 +241,7 @@
       "expect": {
         "status": "Computed",
         "min_candidates": 1,
+        "family": "near_match",
         "target": {
           "status": "Computed",
           "phase": "P4c"
@@ -273,6 +275,21 @@
         "target": {
           "status": "Computed",
           "phase": "P4c"
+        }
+      }
+    },
+    {
+      "id": "T7",
+      "title": "T7 · 타원 Laser → SSC 일직선 3 mm",
+      "file": "T7.json",
+      "decision": "Collinear elliptical → round: lens pair + cylindrical telescope (P4d)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "direct_anamorphic",
+        "target": {
+          "status": "Computed",
+          "phase": "P4d"
         }
       }
     },

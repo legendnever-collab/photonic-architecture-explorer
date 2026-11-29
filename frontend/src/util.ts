@@ -49,7 +49,7 @@ export const STATUS_LABEL: Record<string, string> = {
 
 const FAMILY_LABELS: Record<string, string> = {
   exact: 'Exact', near_match: 'Near-match', lens_two_reflector: 'Lens + 2 반사면', direct_free: '직결',
-  direct_lens_pair: 'Lens 쌍 직결', single_reflector: '반사면 1개', lens_single_reflector: 'Lens + 반사면 1개',
+  direct_lens_pair: 'Lens 쌍 직결', direct_anamorphic: 'Lens 쌍 + Cylindrical 직결', single_reflector: '반사면 1개', lens_single_reflector: 'Lens + 반사면 1개',
   three_reflector: '반사면 3개', lens_three_reflector: 'Lens + 반사면 3개',
 };
 export function familyLabel(key: string) {
@@ -59,6 +59,7 @@ export function familyLabel(key: string) {
 const REASONS: [RegExp, string][] = [
   [/^direct_free:/, '두 Port가 한 축 위에 있어 소자 없이 자유 전파로 잇는 배치가 계산되었습니다(반사면 2개 탐색은 실패)'],
   [/^direct_lens_pair:/, '두 Port가 한 축 위에 있어 양쪽 Micro-lens로 잇는 직결 배치가 선택되었습니다'],
+  [/^direct_anamorphic:/, '타원 Mode라서 Lens 쌍 사이에 Cylindrical Lens 2개(한 축만 배율 변경)를 둔 직결 배치가 선택되었습니다'],
   [/^single_reflector:/, '두 Port 축이 한 점에서 만나 반사면 1개 배치가 선택되었습니다'],
   [/^three_reflector:/, '반사면 2개로는 막힌 배치를 평면 반사면 하나를 더한 3개 배치로 풀었습니다'],
   [/^lens_single_reflector:/, '두 Port 축이 만나는 배치를 Lens + 반사면 1개로 풀었습니다'],

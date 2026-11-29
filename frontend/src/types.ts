@@ -161,8 +161,9 @@ export interface BeamSample { segment: number; distance_mm: number; point_mm: Ve
 
 /** P4 Lens Family: a rotationally symmetric two-asphere micro-lens (outline polylines in mm). */
 export interface LensScene {
-  id: string; side: PortName; flat_vertex_mm: Vec3; curved_vertex_mm: Vec3; axis: Vec3; focal_length_um: number;
-  thickness_um: number; clear_radius_um: number; port_distance_um: number; relative_index: number; outline_mm: Vec3[][];
+  id: string; side: PortName | 'middle'; flat_vertex_mm: Vec3; curved_vertex_mm: Vec3; axis: Vec3; focal_length_um: number;
+  thickness_um: number; clear_radius_um: number; port_distance_um?: number; relative_index: number; outline_mm: Vec3[][];
+  kind?: 'cylindrical'; profile_axis?: Vec3; half_length_um?: number;
   material?: string; material_source?: string; uncoated_transmission?: number | null;
 }
 export interface LensCheck {
@@ -183,7 +184,7 @@ export interface Candidate {
   role: string | null;
   roles: string[];
   role_labels: string[];
-  family: 'exact' | 'near_match' | 'lens_two_reflector' | 'direct_free' | 'direct_lens_pair' | 'single_reflector'
+  family: 'exact' | 'near_match' | 'lens_two_reflector' | 'direct_free' | 'direct_lens_pair' | 'direct_anamorphic' | 'single_reflector'
     | 'lens_single_reflector' | 'three_reflector' | 'lens_three_reflector';
   review?: boolean;          // P4 Lens Family candidate not accepted (shown in the Lens card only)
   accepted?: boolean;        // P4 Lens Family candidate accepted as Computed (non-paraxial η, constraints)

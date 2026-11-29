@@ -31,7 +31,7 @@ th { background: #f0f0f0; font-weight: 700; white-space: nowrap; } td.num { text
 
 FAMILY_KO = {
     'exact': '두 반사면(정해)', 'near_match': '두 반사면(Near-match)', 'two_reflector': '두 반사면',
-    'lens_two_reflector': 'Micro-lens + 두 반사면', 'direct_free': '직결(소자 없음)', 'direct_lens_pair': '직결 Lens 쌍',
+    'lens_two_reflector': 'Micro-lens + 두 반사면', 'direct_free': '직결(소자 없음)', 'direct_lens_pair': '직결 Lens 쌍', 'direct_anamorphic': '직결 Lens 쌍 + Cylindrical 2개',
     'single_reflector': '반사면 1개', 'lens_single_reflector': 'Lens + 반사면 1개', 'three_reflector': '반사면 3개',
     'lens_three_reflector': 'Lens + 반사면 3개',
 }
@@ -125,7 +125,7 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
               ['최대 Beam 반경(투영)', f'{_n(m.get("max_projected_beam_radius_um"), 1)} µm'],
               ['3w·|κ| (Guard 0.15)', _n(m.get('max_3w_footprint_curvature'), 3)],
               ['비근축 검산', (c.get('nonparaxial_check') or {}).get('method', '—')]]
-    for chk in c.get('lens_checks') or []:
+    for chk in [x for x in c.get('lens_checks') or [] if x]:
         detail.append(['Lens 검산', f'방향 오차 ≤ {chk.get("max_direction_rad", 0) * 1e3:.3f} mrad, '
                                      f'유효 반경 {chk.get("clear_radius_m", 0) * 1e6:.1f} µm'])
     h.append(_table(['항목', '값'], detail))

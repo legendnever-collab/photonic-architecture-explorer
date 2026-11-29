@@ -66,13 +66,21 @@ def _poly(poly, u, v):
     return value, du, dv
 
 
-def refracting_surface(vertex, axis, curvature, conic, aspheric, n_before, n_after, radius):
-    """Rotationally symmetric refracting surface for the bundle trace (indices relative to the ambient medium).
+def refracting_surface(vertex, axis, curvature, conic, aspheric, n_before, n_after, radius, profile=None, half_length=None):
+    """Refracting surface for the bundle trace (indices relative to the ambient medium).
 
     Sag along `axis` (the forward propagation direction): z(r) = c r²/(1 + √(1 − (1+κ)c²r²)) + Σ a_i r^(2i), i = 2, 3, …
+    Rotationally symmetric (r = distance from the axis, clear radius `radius`) unless `profile` is given (P4d):
+    then the surface is a cylinder, r is the coordinate along `profile` (⟂ axis), the clear aperture is the
+    rectangle |r| ≤ radius, |along the generator| ≤ half_length.
     """
+    if profile is not None:
+        profile = np.array(unit(profile))
+        profile = profile - np.array(unit(axis)) * (profile @ np.array(unit(axis)))
+        profile /= np.linalg.norm(profile)
     return ('refract', np.array(vertex, float), np.array(unit(axis)), float(curvature), float(conic),
-            tuple(float(a) for a in aspheric), float(n_before), float(n_after), float(radius))
+            tuple(float(a) for a in aspheric), float(n_before), float(n_after), float(radius), profile,
+            None if half_length is None else float(half_length))
 
 
 def asphere_sag(r2, c, kappa, aspheric):
@@ -87,7 +95,16 @@ def asphere_sag(r2, c, kappa, aspheric):
 
 
 def _refract(element, o, d, alive, opl, index, target_direction):
-    _, vertex, axis, c, kappa, aspheric, n1, n2, radius = element
+    _, vertex, axis, c, kappa, aspheric, n1, n2, radius = element[:9]
+    profile = element[9] if len(element) > 9 else None
+    half_length = element[10] if len(element) > 10 else None
+
+    def radial(rel, z):
+        rho = rel - z[:, None] * axis
+        if profile is None:
+            return rho, rho
+        u = rho @ profile
+        return rho, u[:, None] * profile  # cylinder: only the profile coordinate carries sag
     den = d @ axis
     with np.errstate(divide='ignore', invalid='ignore'):
         t = ((vertex - o) @ axis) / den
@@ -95,20 +112,28 @@ def _refract(element, o, d, alive, opl, index, target_direction):
         p = o + d * t[:, None]
         rel = p - vertex
         z = rel @ axis
-        rho = rel - z[:, None] * axis
+        _, rho = radial(rel, z)
         sag, slope = asphere_sag((rho * rho).sum(1), c, kappa, aspheric)
         g = z - sag
-        dg = den - slope * (rho * (d - den[:, None] * axis)).sum(1)
+        dd = d - den[:, None] * axis
+        if profile is not None:
+            dd = (dd @ profile)[:, None] * profile
+        dg = den - slope * (rho * dd).sum(1)
         with np.errstate(divide='ignore', invalid='ignore'):
             t = t - g / dg
     p = o + d * t[:, None]
     rel = p - vertex
     z = rel @ axis
-    rho = rel - z[:, None] * axis
+    full, rho = radial(rel, z)
     r2 = (rho * rho).sum(1)
     sag, slope = asphere_sag(r2, c, kappa, aspheric)
+    if profile is None:
+        inside_aperture = r2 <= radius * radius
+    else:
+        along = full - rho
+        inside_aperture = (r2 <= radius * radius) & ((along * along).sum(1) <= (half_length or radius) ** 2)
     with np.errstate(invalid='ignore'):
-        ok = alive & np.isfinite(t) & (t > -1e-15) & (np.abs(z - sag) < 1e-13) & (r2 <= radius * radius) \
+        ok = alive & np.isfinite(t) & (t > -1e-15) & (np.abs(z - sag) < 1e-13) & inside_aperture \
             & ((1 + kappa) * c * c * r2 < 1)
     normal = axis[None, :] - slope[:, None] * rho
     normal /= np.linalg.norm(normal, axis=1)[:, None]

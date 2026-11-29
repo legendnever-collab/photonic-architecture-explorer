@@ -9,6 +9,8 @@ They apply when the Target lies on the Source axis and travels the same way (col
   modes into slow, wide beams; the pair is chosen on the paraxial overlap between the equivalent Ports and
   accepted only by the non-paraxial check of Port → lens → lens → Port (converged, η ≥ 0.95, lens bodies inside
   the constraints).
+* `direct_anamorphic` (P4d, `anamorphic.py`): the same pair plus a cylindrical telescope in the gap for an
+  elliptical Port, tried when the pair stays below η 0.99.
 """
 
 import copy
@@ -187,7 +189,7 @@ def lens_pair(engine_document, ports, info, constraints, tolerances=None):
         lens_module.extend_scene(scene, lt, t)
         constraint = None
         for entry in scene['lenses']:
-            points = np.array([q for line in entry['outline_mm'] for q in line]) * 1e-3
+            points = lens_module.body_points(entry)
             found = surface_violation(ports, constraints, points) if constraints is not None else None
             if found and constraint is None:
                 constraint = found.replace('corrected surface', 'lens body')
@@ -226,4 +228,9 @@ def study(engine_document, constraints, problem, tolerances=None):
         return None
     free = free_space(ports, info)
     pair = lens_pair(engine_document, ports, info, constraints, tolerances)
-    return {'geometry': info, 'free': free, 'pair': pair}
+    best = max(((c['metrics']['nonparaxial_overlap'] or 0) for c in pair['candidates'] if c['accepted']), default=0)
+    anamorphic_study = None
+    if best < 0.99:  # P4d: an elliptical Port keeps its aspect ratio through rotational lenses
+        from . import anamorphic
+        anamorphic_study = anamorphic.study(engine_document, ports, info, constraints, tolerances)
+    return {'geometry': info, 'free': free, 'pair': pair, 'anamorphic': anamorphic_study}
