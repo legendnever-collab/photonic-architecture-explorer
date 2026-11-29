@@ -126,7 +126,7 @@ def patches_cross_lit(mirrors, sagittal):
             inside = (np.abs(lt) <= mirrors[i].half_aperture[0]) & (np.abs(ls) <= mirrors[i].half_aperture[1])
             for g0, g1, p0, p1, ok in ((gap[:-1], gap[1:], grid[:-1], grid[1:], inside[:-1] & inside[1:]),
                                        (gap[:, :-1], gap[:, 1:], grid[:, :-1], grid[:, 1:], inside[:, :-1] & inside[:, 1:])):
-                hit = ok & (g0 * g1 < 0)
+                hit = ok & ((g0 <= 0) != (g1 <= 0))  # a sign change, including a node exactly on the surface
                 if hit.any():
                     f = (g0 / (g0 - g1))[hit][:, None]
                     pts = p0[hit] + f * (p1[hit] - p0[hit])

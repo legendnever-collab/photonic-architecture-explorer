@@ -192,7 +192,7 @@ def _block_part(document, path, scale, numeral):
     center = p0 + u * (cu.max() + cu.min()) / 2 + v * (cv.max() + cv.min()) / 2 - n * thickness / 2
     faces = _box(center, np.vstack([n, u, v]), (thickness / 2, *halves))
     return Part(numeral, 'block', 'block', f"투명 기판({block.get('label', 'Glass')})", 'transparent substrate', faces=faces,
-                anchor=center + u * halves[0] * 0.8, meta={'index': block['index'], 'thickness_mm': thickness,
+                anchor=np.asarray(faces[0][0]) * 0.85 + center * 0.15, meta={'index': block['index'], 'thickness_mm': thickness,
                                                            'surface_point_mm': p0.tolist(), 'normal': n.tolist()})
 
 
@@ -268,7 +268,7 @@ def interferences(asm: Assembly):
                     p0 = grid[:-1, :] if axis == 0 else grid[:, :-1]
                     p1 = grid[1:, :] if axis == 0 else grid[:, 1:]
                     ok = (inside[:-1, :] & inside[1:, :]) if axis == 0 else (inside[:, :-1] & inside[:, 1:])
-                    hit = ok & (g0 * g1 < 0)
+                    hit = ok & ((g0 <= 0) != (g1 <= 0))  # a sign change, including a node exactly on the surface
                     if hit.any():
                         f = (g0 / (g0 - g1))[hit][:, None]
                         crossing.append(p0[hit] + f * (p1[hit] - p0[hit]))

@@ -27,15 +27,27 @@ def _fmt(x):
 
 
 def views(asm: Assembly):
-    """(figure number, key, rotation rows right/up/toward, Korean and English descriptions)."""
+    """(figure number, key, rotation rows right/up/toward, Korean and English descriptions).
+
+    The side view looks along the fold-plane normal; world +Z is kept pointing up whenever it lies near that plane, so
+    that a vertical fibre is drawn vertical. The plan view looks down the side view's up axis; the perspective view
+    looks obliquely from above and in front.
+    """
     e1, e2, e3 = asm.frame
-    toward = e3 * 0.78 - e1 * 0.36 + e2 * 0.52
-    toward /= np.linalg.norm(toward)
-    up = e2 - toward * (e2 @ toward)
+    n = e3
+    z = np.array([0.0, 0.0, 1.0])
+    up = z - n * (z @ n)
+    if np.linalg.norm(up) < 0.3:
+        up = e2.copy()
     up /= np.linalg.norm(up)
-    iso = np.vstack([np.cross(up, toward), up, toward])
-    side = np.vstack([e1, e2, e3])
-    top = np.vstack([e1, e3, np.cross(e1, e3)])
+    right = np.cross(up, n)
+    side = np.vstack([right, up, n])
+    top = np.vstack([right, -n, up])
+    toward = n * 0.78 - right * 0.36 + up * 0.52
+    toward /= np.linalg.norm(toward)
+    iso_up = up - toward * (up @ toward)
+    iso_up /= np.linalg.norm(iso_up)
+    iso = np.vstack([np.cross(iso_up, toward), iso_up, toward])
     return [
         (1, 'perspective', iso, '사시도', 'perspective (axonometric) view'),
         (2, 'side', side, '광로 평면에서 본 측면도', 'side view onto the plane of the optical path'),
@@ -222,9 +234,10 @@ def draw_parts(asm: Assembly, rotation, box=None, beam_dash='10 4 2 4'):
         depth = cv.depth(np.vstack(part.edges + part.faces) if part.edges or part.faces else part.anchor)
         if part.meta.get('shape') == 'cylinder':
             _cylinder(cv, part.meta, depth)
-        elif part.meta.get('shape') == 'box' or part.kind == 'block':
-            if part.kind == 'block':
-                part.meta.setdefault('center_mm', np.mean([f[:-1].mean(axis=0) for f in part.faces], axis=0).tolist())
+        elif part.kind == 'block':  # transparent substrate: outline only, drawn first so the parts inside stay visible
+            for face in part.faces:
+                cv.poly(face, width=THIN, depth=-1e9)
+        elif part.meta.get('shape') == 'box':
             _box(cv, part, depth)
         elif part.kind == 'mirror':
             front, back = part.faces[-1], part.faces[-2]

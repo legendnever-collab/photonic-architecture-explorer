@@ -343,6 +343,24 @@ def main():
         check(page.locator('[data-kind="lens"]').count() >= 2 and page.locator('[data-kind="mirror"]').count() == 0,
               'T1 lens pair drawing', failures)
         page.screenshot(path=str(out / 'p4c_T1_direct_lens_pair.png'))
+        # P5: the design-output bundle of the selected candidate
+        with page.expect_download(timeout=60000) as info:
+            page.click('#export-bundle')
+        bundle = out / info.value.suggested_filename
+        info.value.save_as(str(bundle))
+        import zipfile
+        names = zipfile.ZipFile(bundle).namelist()
+        summary['P5_bundle'] = {'file': bundle.name, 'entries': len(names)}
+        for need in ('report.html', 'drawing/dimensions.svg', 'figures/FIG1_perspective.svg', 'model/assembly.gltf'):
+            check(any(n.endswith(need) for n in names), f'P5 bundle lacks {need}', failures)
+        check(bundle.name.startswith('T1_') and bundle.name.endswith('_P5.zip'), f'P5 bundle name {bundle.name}', failures)
+        report = next(n for n in names if n.endswith('report.html'))
+        (out / 'p5_T1_report.html').write_bytes(zipfile.ZipFile(bundle).read(report))
+        page2 = browser.new_page(viewport={'width': 1100, 'height': 1400})
+        page2.goto((out / 'p5_T1_report.html').resolve().as_uri())
+        check(page2.locator('svg').count() == 5, 'P5 report figures', failures)
+        page2.screenshot(path=str(out / 'p5_T1_report.png'), full_page=False)
+        page2.close()
         load_scenario(page, 'T2')
         status = design(page)
         check(status == 'Computed' and page.locator('[data-family-row="direct_free"][data-selected="true"]').count() == 1,

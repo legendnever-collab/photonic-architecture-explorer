@@ -21,7 +21,7 @@ h1 { font-size: 17pt; margin: 0 0 4px; } h2 { font-size: 13pt; margin: 22px 0 6p
 h3 { font-size: 11pt; margin: 14px 0 4px; }
 table { border-collapse: collapse; width: 100%; margin: 4px 0 8px; font-size: 9.5pt; }
 th, td { border: 0.6px solid #555; padding: 3px 5px; text-align: left; vertical-align: top; }
-th { background: #f0f0f0; font-weight: 700; } td.num { text-align: right; font-variant-numeric: tabular-nums; }
+th { background: #f0f0f0; font-weight: 700; white-space: nowrap; } td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .meta { color: #444; font-size: 9.5pt; } .warn { color: #8a1c00; } .ok { color: #0b5d1e; }
 .fig { break-inside: avoid; margin: 8px 0 14px; text-align: center; } .fig svg { width: 100%; height: auto; border: 0.6px solid #999; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } ul { margin: 4px 0 8px 18px; padding: 0; }

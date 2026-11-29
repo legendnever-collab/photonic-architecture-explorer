@@ -14,7 +14,7 @@
 
 | 영역 | 내용 |
 |---|---|
-| 상단 | 시나리오 선택, **Design**(Ctrl+Enter), 열기(Design Document JSON), 내보내기(입력 JSON, 결과 JSON, 도면 SVG) |
+| 상단 | 시나리오 선택, **Design**(Ctrl+Enter), 열기(Design Document JSON), 내보내기(입력 JSON, 결과 JSON, 도면 SVG, **설계 산출물** ZIP) |
 | 왼쪽 | 공통(파장, 외부 매질 n), Source/Target Port: Preset, Position, Direction, Sagittal 축, MFD t/s, 1/R t/s, 출처 Chip, 발산각 Guard |
 | 가운데 위 | 3D 장면(Z가 위). Port 기준면·전파 화살표·Mode 타원, 반사면 실제 Sag 형상, 주광선, 1/e² Beam 튜브 |
 | 왼쪽 아래 | Glass 매질(P3): 사용 여부, 이름, 굴절률과 근거, 상면 위의 한 점·법선, 두께, Port별 매질(위치로 자동 결정) |
@@ -109,6 +109,26 @@ Ferrule이면 Fiber 지름을 1250 µm로, Chip 크기를 알면 직육면체로
 | Family 비교 | 두 Family 이상을 계산했을 때 나온다. 최고 η가 가장 높은 Family를 고르되 0.01 이내면 소자가 적은 쪽. 정렬 공차는 규칙에 넣지 않으니 표에서 함께 본다. 왼쪽 "공간·제작 제약"의 Lens Family 선택(자동/항상 비교/사용 안 함)으로 바꾼다 |
 | 최소 R [mm] | 두 반사면 중 가장 강한 곡률의 곡률반경. 클수록 제작이 쉽다 |
 | 통과 최소 MFD | 이 파장·매질에서 발산각 Guard(0.1 rad)를 통과하는 최소 Waist MFD(1310 nm 공기 중 약 8.34 µm) |
+
+## 설계 산출물 내보내기 (P5)
+
+Design 후 상단 **설계 산출물**을 누르면 선택한 후보(표에서 고른 행, 없으면 1순위)의 ZIP을 받습니다. 1초 안팎이 걸립니다.
+
+| 파일 | 내용 | 쓰는 곳 |
+|---|---|---|
+| `figures/FIG1~4.svg` | 특허 도면: 흑백 선화, 부호와 지시선. 도 1 사시도, 도 2 광로 평면 측면도, 도 3 평면도, 도 4 광로를 펼친 Beam 반경 그래프 | 명세서 도면 초안. SVG라 Illustrator·Visio·PowerPoint에서 고칠 수 있음 |
+| `figures/description.md` | 도면의 간단한 설명, 부호의 설명(국문·영문) | 명세서 본문 |
+| `drawing/dimensions.svg` | 치수 도면: 광로 구간 길이(3D 실제 길이), Port 간 ΔX′·ΔY′, 입사각, 평면도의 Sagittal 크기, 부품표, 주기, 표제란 | 설계 검토, 제작 협의 |
+| `drawing/parts.csv` | 부품표(위치, 축·법선, R_t/R_s, f, 크기, 입사각) | Excel |
+| `report.html` | 후보 보고서: 요약, 비교한 구조, 후보, 구성, 정렬·공차, 도면, 안내, 가정 | 브라우저에서 열고 PDF로 인쇄 |
+| `model/assembly.gltf` | 3D 모델(glTF 2.0, m 단위, 주광선 포함) | 3D Viewer, Blender, 일부 CAD |
+| `model/stl/*.stl` | 부품별 닫힌 STL(mm 단위) | CAD 배치 검토, 3D 프린트 Mock-up |
+| `design.pae-design.json` | 입력 문서 | 재현 |
+
+- 부호: 10 Source Port, 12 Source 몸체, 20 Target Port, 22 Target 몸체, 30·32 렌즈, 40·42·44 반사면, 50 광 빔, 60 투명 기판.
+- 반사면 기판 두께, 광섬유·칩 몸체 길이는 그림용 값입니다. 반사면 곡면은 꼭짓점 2차 근사이고, Freeform·Lens 비구면 Sag는 결과 JSON에 있습니다.
+- 반사면 Patch(Beam 반경 × 4)가 서로 교차하면 치수 도면 주기와 보고서에 표시합니다. 교선이 빛 닿는 영역(1/e² 반경 × 2.63) 밖이면 "절단 가능", 안이면 재검토가 필요합니다.
+- 형상은 개념 설계입니다. 제작 도면, 특허성·FTO 판단이 아닙니다.
 
 ## Port Preset
 
