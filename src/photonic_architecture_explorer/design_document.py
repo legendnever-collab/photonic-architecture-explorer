@@ -102,6 +102,56 @@ def validate_document(document):
     issues += validate_families(document.get('families'))
     issues += validate_tolerances(document.get('tolerances'))
     issues += validate_array(document.get('array'))
+    issues += validate_lens_design(document.get('lens_design'))
+    return issues
+
+
+LENS_DESIGN_KEYS = {'max_diameter_um', 'max_thickness_um', 'aperture_margin', 'fill', 'forms'}
+LENS_FORMS = ('singlet', 'surface', 'bonded')
+
+
+def validate_lens_design(spec):
+    """Optional P7a close-lens limits: largest lens diameter and thickness, aperture margin, pitch fill, forms."""
+    if spec is None:
+        return []
+    if not isinstance(spec, dict):
+        return [{'path': 'lens_design', 'message': 'object가 필요합니다'}]
+    issues = []
+    unknown = set(spec) - LENS_DESIGN_KEYS
+    if unknown:
+        issues.append({'path': 'lens_design', 'message': f'알 수 없는 항목: {", ".join(sorted(unknown))}'})
+    for key, lo, hi in (('max_diameter_um', 5, 5000), ('max_thickness_um', 5, 5000), ('aperture_margin', 1.0, 2.0),
+                        ('fill', 0.5, 1.0)):
+        value = spec.get(key)
+        if value is not None and (not _finite(value) or not lo <= value <= hi):
+            issues.append({'path': f'lens_design.{key}', 'message': f'{lo} 이상 {hi} 이하의 수가 필요합니다'})
+    forms = spec.get('forms')
+    if forms is not None and (not isinstance(forms, list) or not forms or set(forms) - set(LENS_FORMS)):
+        issues.append({'path': 'lens_design.forms', 'message': f'{", ".join(LENS_FORMS)} 중 하나 이상의 목록이 필요합니다'})
+    return issues
+
+
+def validate_substrate(substrate):
+    """Optional P7a substrate: slab (top height along the normal, thickness) and an optional cavity box."""
+    if substrate is None:
+        return []
+    if not isinstance(substrate, dict):
+        return [{'path': 'constraints.substrate', 'message': 'object가 필요합니다'}]
+    issues = []
+    unknown = set(substrate) - {'normal', 'top_mm', 'thickness_mm', 'cavity_mm'}
+    if unknown:
+        issues.append({'path': 'constraints.substrate', 'message': f'알 수 없는 항목: {", ".join(sorted(unknown))}'})
+    normal = substrate.get('normal', [0.0, 0.0, 1.0])
+    if not (isinstance(normal, list) and len(normal) == 3 and all(_finite(v) for v in normal)) or \
+            abs(sum(v * v for v in normal) - 1) > 1e-6:
+        issues.append({'path': 'constraints.substrate.normal', 'message': '단위 3-벡터가 필요합니다'})
+    if not _finite(substrate.get('top_mm')):
+        issues.append({'path': 'constraints.substrate.top_mm', 'message': '숫자가 필요합니다 [mm]'})
+    thickness = substrate.get('thickness_mm')
+    if not _finite(thickness) or not 0 < thickness <= 20:
+        issues.append({'path': 'constraints.substrate.thickness_mm', 'message': '0 초과 20 이하의 수가 필요합니다 [mm]'})
+    if substrate.get('cavity_mm') is not None:
+        _box(issues, substrate['cavity_mm'], 'constraints.substrate.cavity_mm')
     return issues
 
 
@@ -246,7 +296,8 @@ def validate_constraints(constraints):
     if not isinstance(constraints, dict):
         return [{'path': 'constraints', 'message': 'object가 필요합니다'}]
     unknown = set(constraints) - {'port_body_halfspace', 'envelope_mm', 'keepouts_mm', 'clearance_um',
-                                  'max_incidence_deg', 'min_radius_of_curvature_mm', 'source', 'port_bodies'}
+                                  'max_incidence_deg', 'min_radius_of_curvature_mm', 'source', 'port_bodies',
+                                  'substrate'}
     if unknown:
         issues.append({'path': 'constraints', 'message': f'알 수 없는 항목: {", ".join(sorted(unknown))}'})
     if not isinstance(constraints.get('port_body_halfspace', True), bool):
@@ -268,6 +319,7 @@ def validate_constraints(constraints):
     roc = constraints.get('min_radius_of_curvature_mm')
     if roc is not None and (not _finite(roc) or roc <= 0):
         issues.append({'path': 'constraints.min_radius_of_curvature_mm', 'message': '양수 또는 null이 필요합니다'})
+    issues += validate_substrate(constraints.get('substrate'))
     bodies = constraints.get('port_bodies')
     if bodies is not None:
         if not isinstance(bodies, dict) or set(bodies) - {'source', 'target'}:

@@ -324,6 +324,51 @@
           "phase": "P6a"
         }
       }
+    },
+    {
+      "id": "S7-A",
+      "title": "S7-A · Case A: FAU 1×8·127 µm → 1T 기판 옆면 Lens → 유리 1.0 mm → SSC 3 µm",
+      "file": "S7-A.json",
+      "decision": "Close lenses at the FAU pitch: a lens array on the substrate side face and a lens in front of the PIC SSC (P7a)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "close_lens",
+        "array_min_score": 0.9,
+        "target": {
+          "status": "Computed",
+          "phase": "P7a"
+        }
+      }
+    },
+    {
+      "id": "S7-A50",
+      "title": "S7-A50 · Case A, FAU 50 µm pitch (물리 한계 확인)",
+      "file": "S7-A50.json",
+      "decision": "The same Case A at a 50 µm pitch: is a lens array still possible through 1.0 mm of glass?",
+      "expect": {
+        "status": "Fail",
+        "reason_contains": "pitch limit",
+        "target": {
+          "status": "Fail",
+          "phase": "P7a"
+        }
+      }
+    },
+    {
+      "id": "S7-B",
+      "title": "S7-B · Case B: 기판 Glass WG → Cavity 벽 Lens → SSC 3 µm (Cavity 안)",
+      "file": "S7-B.json",
+      "decision": "In-substrate optics: a guide in the glass couples to a PIC SSC across a cavity, all powered optics inside the cavity (P7a)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "close_lens",
+        "target": {
+          "status": "Computed",
+          "phase": "P7a"
+        }
+      }
     }
   ]
 }

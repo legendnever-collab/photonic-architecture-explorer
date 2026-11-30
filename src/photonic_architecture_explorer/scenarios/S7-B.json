@@ -1,0 +1,135 @@
+{
+  "schema": "pae.design/1",
+  "title": "S7-B · Case B: glass WG (8 µm, synthetic) → lens on the cavity wall → SSC 3 µm inside the cavity",
+  "scenario": "S7-B",
+  "description": "Guide 0.3 mm below the 1.0 mm substrate top, ending 0.15 mm before the cavity wall; SSC 0.4 mm from the wall inside a 0.9 mm deep cavity (floor 0.1 mm). All placements assumed.",
+  "wavelength_nm": 1310.0,
+  "ambient_index": 1.0,
+  "ports": {
+    "source": {
+      "label": "Glass WG in the substrate (Synthetic, 8 µm)",
+      "preset": null,
+      "position_mm": [
+        -0.15,
+        0,
+        0
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        8.0,
+        8.0
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "synthetic",
+          "source": "Synthetic circular guide mode in fused silica (LDW/IOX class size, not a device)"
+        },
+        "phase": {
+          "provenance": "synthetic",
+          "source": "Flat phase, synthetic assumption"
+        }
+      },
+      "medium": "block"
+    },
+    "target": {
+      "label": "SiPh SSC class · 3 µm (Synthetic)",
+      "preset": "synthetic-siph-ssc-3um",
+      "position_mm": [
+        0.4,
+        0,
+        0
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        3.0,
+        3.0
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "synthetic",
+          "source": "Representative class value for scenario S3; not a specific device or measurement · t=vertical axis (Circular synthetic mode)"
+        },
+        "phase": {
+          "provenance": "synthetic",
+          "source": "Flat phase is a synthetic assumption"
+        }
+      }
+    }
+  },
+  "medium_block": {
+    "label": "Fused silica",
+    "index": 1.4468,
+    "surface_point_mm": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "surface_normal": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "thickness_mm": null,
+    "index_source": {
+      "provenance": "measured",
+      "source": "I. H. Malitson, J. Opt. Soc. Am. 55, 1205 (1965), Sellmeier fit evaluated at 1310 nm"
+    }
+  },
+  "constraints": {
+    "substrate": {
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "top_mm": 0.3,
+      "thickness_mm": 1.0,
+      "cavity_mm": {
+        "min": [
+          0.0,
+          -0.5,
+          -0.6
+        ],
+        "max": [
+          0.401,
+          0.5,
+          0.3
+        ]
+      }
+    }
+  }
+}

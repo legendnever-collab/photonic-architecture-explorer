@@ -217,7 +217,8 @@ def _metrics(asm: Assembly):
         final = m.get('nonparaxial_overlap')
     parts = [f"η(근축) {m.get('normalized_mode_overlap', 0):.4f}"]
     if m.get('nonparaxial_overlap') is not None:
-        parts.append(f"η(비근축) {m['nonparaxial_overlap']:.4f}")
+        label = '근접장' if asm.candidate.get('wave_check') else '비근축'
+        parts.append(f"η({label}) {m['nonparaxial_overlap']:.4f}")
     if final is not None and final != m.get('nonparaxial_overlap'):
         parts.append(f'η(보정 후) {final:.4f}')
     return ' · '.join(parts)

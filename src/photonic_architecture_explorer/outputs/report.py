@@ -33,7 +33,7 @@ FAMILY_KO = {
     'exact': '두 반사면(정해)', 'near_match': '두 반사면(Near-match)', 'two_reflector': '두 반사면',
     'lens_two_reflector': 'Micro-lens + 두 반사면', 'direct_free': '직결(소자 없음)', 'direct_lens_pair': '직결 Lens 쌍', 'direct_anamorphic': '직결 Lens 쌍 + Cylindrical 2개',
     'single_reflector': '반사면 1개', 'lens_single_reflector': 'Lens + 반사면 1개', 'three_reflector': '반사면 3개',
-    'lens_three_reflector': 'Lens + 반사면 3개',
+    'lens_three_reflector': 'Lens + 반사면 3개', 'close_lens': '근접 Lens 직결',
 }
 
 
@@ -124,7 +124,19 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
     detail = [['광로 전체 길이', f'{_n(m.get("total_path_mm"), 3)} mm'],
               ['최대 Beam 반경(투영)', f'{_n(m.get("max_projected_beam_radius_um"), 1)} µm'],
               ['3w·|κ| (Guard 0.15)', _n(m.get('max_3w_footprint_curvature'), 3)],
-              ['비근축 검산', (c.get('nonparaxial_check') or {}).get('method', '—')]]
+              ['비근축 검산', (c.get('nonparaxial_check') or c.get('wave_check') or {}).get('method', '—')]]
+    close = c.get('close_lens')
+    if close:
+        for side, ko in (('source', '광원 측'), ('target', '수광 측')):
+            d = close[side]
+            detail.append([f'{ko} Lens', f"{close['labels'][0 if side == 'source' else 1]} · Ø {2 * d['clear_radius_um']:.1f} µm · "
+                                         f"f {d['focal_length_um']:.1f} µm · {d.get('material') or '기판 재료'}"])
+        wc = c.get('wave_check') or {}
+        detail.append(['근접장 검산', f"{wc.get('status')} · 수렴 변화 {_n(wc.get('convergence_change'), 5)} "
+                                  f"(기준 {wc.get('convergence_limit')}) · 잘림 {_n(wc.get('clipped_power_fraction'), 6)}"])
+        if close.get('substrate_margins_um'):
+            mg = close['substrate_margins_um']
+            detail.append(['기판 여유', ' · '.join(f'{k} {v:.1f} µm' for k, v in mg.items())])
     for chk in [x for x in c.get('lens_checks') or [] if x]:
         detail.append(['Lens 검산', f'방향 오차 ≤ {chk.get("max_direction_rad", 0) * 1e3:.3f} mrad, '
                                      f'유효 반경 {chk.get("clear_radius_m", 0) * 1e6:.1f} µm'])

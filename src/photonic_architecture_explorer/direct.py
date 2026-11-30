@@ -194,6 +194,13 @@ def lens_pair(engine_document, ports, info, constraints, tolerances=None):
             if found and constraint is None:
                 constraint = found.replace('corrected surface', 'lens body')
         eta_np = check.get('normalized_mode_overlap')
+        field = field_check(ports, [ls, lt])
+        if field is not None and field['status'] in ('Computed', 'Unconverged', 'Invalid'):
+            # P7a: the ray check maps the Port points through the lenses and cannot see the collimated beam between
+            # them diffract (a waist far from the lens gap); the coaxial field check includes it, so it decides
+            eta_np = field['normalized_mode_overlap'] if field['status'] == 'Computed' else None
+            check = {**check, 'ray_check_overlap': check.get('normalized_mode_overlap'),
+                     'normalized_mode_overlap': eta_np, 'status': field['status'], 'field_check': field}
         accepted = (check['status'] == 'Computed' and constraint is None
                     and (eta_np or 0) >= lens_module.LENS_ACCEPT_ETA)
         rec = {'id': f'D-L-{theta_s:g}-{theta_t:g}', 'family': 'direct_lens_pair', 'model': 'direct',
@@ -215,6 +222,29 @@ def lens_pair(engine_document, ports, info, constraints, tolerances=None):
     return {'status': 'Computed' if any(c['accepted'] for c in out) else 'Fail', 'candidates': out,
             'reason': None if any(c['accepted'] for c in out) else 'no lens pair passes the non-paraxial check',
             'reasons': reasons}
+
+
+def field_check(ports, lenses):
+    """P7a coaxial field check of Port → lenses → Port (circular modes only; None otherwise)."""
+    from . import wave
+    s, t = ports.source, ports.target
+    if not (wave.circular(s.mode.q) and wave.circular(t.mode.q)):
+        return None
+    d = np.asarray(s.direction, float)
+    origin = np.asarray(s.position, float)
+    n0 = s.mode.index
+    surfaces = []
+    for l in lenses:
+        for el in l.surfaces():
+            _, vertex, axis, c, kappa, asph, n1, n2, radius = el[:9]
+            surfaces.append(wave.Surface(float((np.asarray(vertex) - origin) @ d), c, kappa, asph, n1 * n0, n2 * n0,
+                                         radius, 'absent'))
+    length = float((np.asarray(t.position, float) - origin) @ d)
+    try:
+        return wave.check(wave.Stack(length, n0, surfaces), s.mode.wavelength, s.mode.q, t.mode.q,
+                          2 * max(l.radius for l in lenses))
+    except DomainError as exc:
+        return {'status': 'Uncomputed', 'reason': str(exc)}
 
 
 def study(engine_document, constraints, problem, tolerances=None):

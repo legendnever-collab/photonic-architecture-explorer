@@ -151,6 +151,35 @@ Design Document를 받아 `pae.whatif/1`을 돌려준다. `whatif.rows[]`는 항
 `shared.channels[]`(채널별 위치, Target 채널, η, 잘림, 결상 위치, 주광선 각, 결상 위치 η), `shared.crosstalk[]`, `per_channel`(소자 폭, 자른 η, 잘림 손실, 이웃으로 새는 빛).
 배열 문서에서는 두 반사면 탐색이 `telecentric_s`(또는 `telecentric_t`) 역할의 후보를 더 낸다.
 
+## 근접 Lens `lens_design`와 기판 `constraints.substrate` (P7a)
+
+두 Port가 한 축 위에 있고(측면 ≤ 1 µm, 각도 ≤ 1 mrad) 다음 중 하나가 있으면 근접 Lens Family(`close_lens`)를 계산한다:
+축 위의 Glass 면(`medium_block`, 면은 축에 수직), `array`, `lens_design`, `constraints.substrate`.
+
+| `lens_design` 항목 | 내용 |
+|---|---|
+| `max_diameter_um` | Lens 최대 지름 [µm], 5~5000. `array`가 있으면 `fill × pitch`와 작은 쪽 |
+| `max_thickness_um` | 최대 두께 [µm], 기본 1000 |
+| `aperture_margin` | 유효 반경 = 여유 × 2.63 w, 1.0~2.0, 기본 1.15(지름 상한에 걸리면 1.0까지 줄임) |
+| `fill` | 배열에서 Lens 지름 / pitch, 0.5~1.0, 기본 0.9 |
+| `forms` | `singlet`(독립 Lens), `surface`(기판 면 Lens), `bonded`(끝면 접합 Lens) 중 시도할 것. 기본 셋 다 |
+
+| `constraints.substrate` 항목 | 내용 |
+|---|---|
+| `normal` | 기판 두께 방향 단위 벡터, 기본 [0, 0, 1] |
+| `top_mm`, `thickness_mm` | 상면 높이(법선 방향), 두께(0 초과 20 이하) |
+| `cavity_mm` | 선택. `{min, max}` 상자. 있으면 Lens 몸체가 이 안에 있어야 한다 |
+
+```json
+"array": {"channels": 8, "pitch_um": 127.0},
+"lens_design": {"forms": ["singlet", "surface"]},
+"constraints": {"substrate": {"normal": [0, 0, 1], "top_mm": 0.5, "thickness_mm": 1.0}}
+```
+
+결과 후보(`family = "close_lens"`): `close_lens`(양쪽 형태·지름·초점거리·재료·면 처방·기판 여유), `wave_check`(Field 검산 η, 수렴 변화·기준, 잘림·접힘 전력),
+`array_check`(채널 수, pitch, 가장 넓은 Lens, 최악 채널 η, 이웃으로 새는 빛 상한). `array` 결과는 `kind = "close_lens"`이고 채널별 광학만 있다(`shared = null`).
+`extra_families[].physics`에 pitch가 정한 최대 평행광과 Port 간 거리 비교가 있다.
+
 ## 설계 산출물 `POST /api/export` (P5)
 
 요청: `{"document": <pae.design/1>, "result": <pae.result/1>, "candidate_id": "<id>" (선택, 없으면 selected_candidate_id), "kinds": ["figures", "drawing", "report", "model"] (선택)}`.

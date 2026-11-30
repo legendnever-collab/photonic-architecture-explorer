@@ -8,6 +8,8 @@ geometry, the explored (a, c) map and plain next-step guidance.
 
 from dataclasses import replace
 
+import math
+
 import numpy as np
 
 from . import alignment
@@ -264,6 +266,11 @@ def _alignment_summary(candidates):
 
 
 REASON_KO = (  # common Family failure reasons, in the order they are matched
+    ('pitch limit', '근접 Lens: pitch가 정한 Lens 크기로는 평행광이 Port 사이 거리를 가지 못함(물리 한계)'),
+    ('best wave-check', '근접 Lens: 근접장 검산 η가 채택 기준 0.95 미만'),
+    ('no close lens fits', '근접 Lens: Port 앞에 들어갈 Lens 형태가 없음(크기·두께·공간)'),
+    ('outside the cavity', '근접 Lens가 Cavity 밖으로 나감'),
+    ('substrate', '근접 Lens가 기판 두께(1T) 밖으로 나감'),
     ('parallel', '두 Port 축이 평행해 꺾을 점이 없음'),
     ('skew', '두 Port 축이 서로 만나지 않음(어긋남)'),
     ('meet behind', '두 축이 Port 뒤에서 만남'),
@@ -305,11 +312,16 @@ def topology_guidance(families, status):
              + '. Port 간격을 넓히거나 방향을 바꾸거나, Port 몸체·Envelope 제약을 확인하세요.'}]
 
 
-def extra_families(engine_input, constraints, problem, tolerances=None, need_more=False):
+def extra_families(engine_input, constraints, problem, tolerances=None, need_more=False, document=None):
     """P4c Families with another number of reflectors (0 now; 1 and 3 later), each a dict with the
-    accepted candidates (API records), all candidates, the status and the reason."""
-    from . import direct, single, three
+    accepted candidates (API records), all candidates, the status and the reason. P7a: close lenses for coaxial
+    Ports when the document asks for them (a block on the axis, an array pitch, lens limits or a substrate)."""
+    from . import closelens, direct, single, three
     out = []
+    if document is not None:
+        close = closelens.study(document, constraints)
+        if close:
+            out.append(close)
     study = direct.study(engine_input, constraints, problem, tolerances)
     if study:
         free = study['free']
@@ -529,7 +541,8 @@ def design(document):
     accepted = [c for c in (lens_review or {}).get('candidates', []) if c.get('accepted')]
     extra = extra_families(engine_input, constraints, problem, tolerances,
                            need_more=not accepted and (status != 'Computed' or max(
-                               (_final_eta(c) or 0 for c in candidates), default=0) < lens_module.LENS_ACCEPT_ETA))
+                               (_final_eta(c) or 0 for c in candidates), default=0) < lens_module.LENS_ACCEPT_ETA),
+                           document=document)
     families = compare_families(report, candidates, lens_review, lens_mode, extra)
     chosen = next((f for f in families if f['selected']), None)
     extra_pool = {f['key']: f['accepted'] for f in extra if f['accepted']}
@@ -561,6 +574,9 @@ def design(document):
         else:
             candidates = candidates + accepted
         candidates = [{**c, 'rank': i + 1} for i, c in enumerate(candidates)]
+    close = next((f for f in extra if f['key'] == 'close_lens'), None)
+    if status != 'Computed' and close and close.get('reason'):  # P7a: coaxial Ports — say why the close lenses fell short
+        reason = f"{reason}; close_lens: {close['reason']}"
     if extra_pool and not (chosen and chosen['key'] in extra_pool):  # computed but not chosen: listed after
         candidates = [{**c, 'rank': i + 1} for i, c in enumerate(candidates + [c for v in extra_pool.values() for c in v])]
     search = report.get('search', {})
@@ -594,6 +610,26 @@ def design(document):
         'array': array_review,
     }
     return _strip_private(result)
+
+
+def close_lens_array(spec, candidate):
+    """P7a: a coaxial close-lens array is per-channel optics with identical channels (no shared element)."""
+    check = candidate['array_check']
+    eta = check.get('worst_eta')
+    return {'status': 'Computed' if eta is not None else 'Uncomputed', 'channels': spec['channels'],
+            'pitch_um': spec['pitch_um'], 'candidate_id': candidate['id'], 'selected_candidate_id': candidate['id'],
+            'recommended_candidate_id': candidate['id'], 'centre_eta': eta, 'score': eta or 0.0,
+            'better': 'per_channel', 'kind': 'close_lens',
+            'shared': None,
+            'per_channel': {'valid': eta is not None, 'pitch_um': spec['pitch_um'],
+                            'widest_element_um': check['widest_element_um'], 'fits': check['fits'], 'eta': eta,
+                            'clip_loss_db': 0.0, 'spill_to_neighbour': check['neighbour_spill_bound'],
+                            'spill_db': 10 * math.log10(check['neighbour_spill_bound'])
+                            if check['neighbour_spill_bound'] > 0 else None, 'note': check['note']},
+            'reason': None if eta is not None else 'Target pitch differs from the Source pitch',
+            'candidates': [{'candidate_id': candidate['id'], 'family': 'close_lens', 'status': 'Computed',
+                            'per_channel_eta': eta, 'widest_element_um': check['widest_element_um'],
+                            'better': 'per_channel', 'score': eta or 0.0}]}
 
 
 def _strip_private(value):
@@ -633,6 +669,9 @@ def array_study(document, candidates, selected_id, ports):
     if not spec:
         return None
     from . import array as array_module
+    chosen = next((c for c in candidates if c['id'] == selected_id), None)
+    if chosen is not None and chosen.get('array_check'):
+        return close_lens_array(spec, chosen)
     real = adapt_ports(to_engine_problem(document)['engine'])
     pool = [c for c in candidates if ((c.get('alignment') or {}).get('_system') is not None)
             and c.get('accepted', True) is not False][:ARRAY_CANDIDATES]

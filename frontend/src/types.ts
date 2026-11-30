@@ -45,7 +45,15 @@ export interface Constraints {
   max_incidence_deg?: number;
   min_radius_of_curvature_mm?: number | null;
   source?: string;
+  substrate?: SubstrateSpec | null;
 }
+
+/** P7a substrate: lens bodies stay inside the slab (top height along the normal, thickness) and the optional cavity. */
+export interface SubstrateSpec { normal?: Vec3; top_mm: number; thickness_mm: number; cavity_mm?: BoxMm | null }
+
+/** P7a close-lens limits. */
+export interface LensDesignSpec { max_diameter_um?: number | null; max_thickness_um?: number | null; aperture_margin?: number;
+  fill?: number; forms?: ('singlet' | 'surface' | 'bonded')[] }
 
 export interface DesignDocument {
   schema: 'pae.design/1';
@@ -60,9 +68,17 @@ export interface DesignDocument {
   families?: { lens_two_reflector?: 'auto' | 'compare' | 'off' };
   tolerances?: Partial<Record<ToleranceKey, number>>;
   array?: ArraySpec | null;
+  lens_design?: LensDesignSpec | null;
 }
 
 /** P6a multi-channel array (centre channel = the designed candidate). */
+export interface WaveCheck { status: string; normalized_mode_overlap?: number; convergence_change?: number; convergence_limit?: number;
+  clipped_power_fraction?: number; folded_power_fraction?: number; samples?: number; method?: string; omits?: string }
+export interface CloseLensSide { form: 'singlet' | 'surface' | 'bonded'; clear_radius_um: number; focal_length_um: number;
+  material?: string | null; material_index?: number | null; port_distance_um?: number; thickness_um?: number; rim_sag_um?: number }
+export interface CloseLensInfo { forms: string[]; labels: string[]; source: CloseLensSide; target: CloseLensSide;
+  substrate_margins_um?: Record<string, number> | null }
+
 export interface ArraySpec { channels: number; pitch_um: number; target_pitch_um?: number | null; source_axis?: Vec3; target_axis?: Vec3 }
 
 export interface ArrayChannel { channel: number; target_channel: number; offset_um: number; eta: number; clipped: number; eta_total: number;
@@ -206,7 +222,9 @@ export interface Candidate {
   roles: string[];
   role_labels: string[];
   family: 'exact' | 'near_match' | 'lens_two_reflector' | 'direct_free' | 'direct_lens_pair' | 'direct_anamorphic' | 'single_reflector'
-    | 'lens_single_reflector' | 'three_reflector' | 'lens_three_reflector';
+    | 'lens_single_reflector' | 'three_reflector' | 'lens_three_reflector' | 'close_lens';
+  close_lens?: CloseLensInfo;
+  wave_check?: WaveCheck;
   review?: boolean;          // P4 Lens Family candidate not accepted (shown in the Lens card only)
   accepted?: boolean;        // P4 Lens Family candidate accepted as Computed (non-paraxial η, constraints)
   review_status?: string;
