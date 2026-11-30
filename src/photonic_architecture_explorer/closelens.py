@@ -264,7 +264,6 @@ def _surface_side(kind, q, n_port, wavelength, z_face, n1, n2, r_max, margin, d_
 
 def _singlet_side(q, n_port, wavelength, w_out, material, r_max, margin, z_limit, t_max):
     """Free-standing plano-convex singlet (aplanatic fit) collimating the Port mode to about w_out."""
-    from .geometry import add, mul
     w0 = _w0(q, wavelength, n_port)
     lam_m = wavelength / n_port
     f = math.pi * w0 * w_out / lam_m                  # physical EFL in the Port medium
