@@ -295,15 +295,33 @@
     },
     {
       "id": "S6",
-      "title": "S6 · Channel 배열 → FAU",
-      "file": null,
-      "decision": "Channel-to-channel variation through shared optics (P6 or later)",
+      "title": "S6 · 4채널 SSC 배열 → FAU, 250 µm",
+      "file": "S6.json",
+      "decision": "Channel array, 250 µm pitch: shared vs per-channel optics (P6a)",
       "expect": {
-        "status": "Unsupported",
-        "reason": "Multi-channel arrays are outside the two-Port model",
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "lens_two_reflector",
+        "array_min_score": 0.95,
         "target": {
           "status": "Computed",
-          "phase": "P6"
+          "phase": "P6a"
+        }
+      }
+    },
+    {
+      "id": "S6-127",
+      "title": "S6-127 · 8채널 SSC 배열 → FAU, 127 µm",
+      "file": "S6-127.json",
+      "decision": "Channel array at the standard 127 µm FAU pitch (P6a limit)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "lens_two_reflector",
+        "array_max_score": 0.95,
+        "target": {
+          "status": "Computed",
+          "phase": "P6a"
         }
       }
     }

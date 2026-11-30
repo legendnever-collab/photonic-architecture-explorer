@@ -14,7 +14,8 @@
 | P4c 구조 확장 | **완료** (PR #68, v0.5.0) | ① 유한 Port 몸체(SMF = Ø125 µm Fiber 원통, Chip = 직육면체·반공간, 화면 입력) ② 반사면 0개(자유 전파·직결 Lens 쌍), 1개(+Lens), 3개(가운데 평면, +Lens) Family ③ 두 반사면이 곡률 Guard에서 막히면 Port Lens로 구제 ④ 시도한 구조별 실패 사유 안내 | T1 직결 2 mm → Lens 쌍 η 1.000, T2 20 µm → 자유 전파 0.963, T5 U자 → Lens + 두 반사면 1.000, T6(Lens·두 반사면 끔) → Lens + 반사면 3개 0.998, T3·T4(1 mm, 몸체 충돌)는 구조별 사유 표시 |
 | P4d 구조 보강 | **완료** (PR #71) | ① 타원 Mode 직결: 회전 대칭 Lens 쌍 + Cylindrical Lens 2개(한 축 망원경), 원통면 광선 추적 ② Lens 부피 전체를 Port 몸체와 비교(외곽선만 보던 결함 수정) ③ 한쪽 Lens Lens Family(옵션, 측정 후 자동 실행 안 함) | T7(타원 Laser → SSC 직결 3 mm) 0.85 → 0.992. T3·T4는 한쪽 Lens로도 해 없음(정확 Power 없음). 한 평면에 있지 않은 반사면 3개는 대상 배치가 없어 보류 |
 | P5 특허·설계 산출물 | **완료** (PR #70, v0.6.0) | ① 특허 도면 FIG. 1~4(흑백 선화, 부호, 부호의 설명·도면 설명 국문/영문) ② 치수 도면(구간 3D 길이, Port 간 거리, 입사각, 부품표, 주기, 표제란) ③ 후보 보고서(HTML → PDF 인쇄) ④ glTF·STL(닫힌 부품 메시) ⑤ 화면 "설계 산출물" ZIP, `/api/export` ⑥ 반사면 Patch 교차 판정(반사면 3개 탐색에 반영) | 18개 시나리오 중 후보가 있는 17개 모두 산출물 생성 (`build_scenarios.py --outputs`). STEP은 요청 시 |
-| P6 Field Import와 배열 | 미정 | FDTD/측정 Sampled Field 입력, 다채널(S6) | 실제 수요 확인 후 범위 확정 |
+| P6a 다채널 배열 | **검토 중** (`phase/p6a-array`) | ① `array`(채널 수, pitch, Target pitch, 배열 축) ② 공유 광학: 배열 방향으로 넓힌 반사면·Lens를 채널마다 비근축 추적, 결상 배율·채널 순서·주광선 각(텔레센트릭)·인접 Crosstalk ③ 채널별 광학: 가운데 광학 복제, 소자를 pitch로 잘라 손실 계산 ④ 두 반사면 탐색에 텔레센트릭 목적 추가 ⑤ 후보 전체를 배열로 평가해 최악 채널 η 기준 추천 ⑥ 화면 입력·배열 카드·보고서 | S6(4채널 250 µm): 채널별 광학 0.979. S6-127(8채널 127 µm): 0.44(소자가 pitch보다 넓음). 공유 두 반사면(S1)은 M ≈ −1 결상이지만 주광선 각이 커서 쓸 수 없음 |
+| P6b Field Import | 미정 | FDTD/측정 Sampled Field 입력 | 실제 수요 확인 후 범위 확정 |
 
 ## 시나리오 현재 상태 (P4 Gate, 2026-11-25 측정)
 
@@ -32,6 +33,6 @@
 | S4 | PIC Edge → 측면으로 비켜 선 수직 Fiber | q-tensor Near-match 4개, η 0.995~0.9996 / 0.47~0.54 → **0.995~0.999** | — |
 | S4-glass | 수직 SMF → Glass → 옆으로 1 mm 비켜 선 매립 LDW(평면 밖) | q-tensor Exact 4개, η 1 / 0.91~0.94 → 0.985~0.991 | — |
 | S5 | Laser 1.5 × 3.5 µm → SSC 3 µm | Computed: Silicon Lens + 두 반사면 + Silica Lens, 비근축 η 0.987~0.988, L1 1 dB 편심 0.38 µm | AR 코팅(Silicon 무코팅 투과 0.48), Active alignment 모델 |
-| S6 | Channel 배열 → FAU | 지원 범위 밖 | P6 |
+| S6 | Channel 배열 → FAU | S6(250 µm) 채널별 광학 0.979, S6-127(127 µm) 0.44 | P6a |
 
 비근축 η는 같은 처방(국소 이차곡면)을 근축 근사 없이 계산한 값이다([PHYSICS](PHYSICS.md)). S2 계열은 모두 Port 뒤 공간 제약(기본)을 적용한 값이다. Glass 배치의 두께·깊이·수평 거리는 가정 값이며, 두께에 따른 변화는 [VALIDATION](VALIDATION.md)에 있다. 제약을 끄면 되접힌 배치에서 Exact 해가 더 나온다.

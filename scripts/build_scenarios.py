@@ -193,13 +193,24 @@ SCENARIOS = [
          port('synthetic-siph-ssc-3um', [3.0, 0, 0], X),
          'Rotational lenses keep the 2.3:1 aspect ratio (direct pair ≈ 0.85); a cylindrical telescope fixes one axis.'),
      {'status': 'Computed', 'min_candidates': 1, 'family': 'direct_anamorphic', 'target': {'status': 'Computed', 'phase': 'P4d'}}),
+    # P6a array fixtures: the S3 relay (SSC chip → SMF) replicated as a channel array (synthetic pitches)
+    ('S6', 'S6 · 4채널 SSC 배열 → FAU, 250 µm', 'S6.json', 'Channel array, 250 µm pitch: shared vs per-channel optics (P6a)',
+     {**doc('S6', 'S6 · 4-channel SSC array → SMF FAU, 250 µm pitch, 1310 nm', 1310.0,
+            port('synthetic-siph-ssc-3um', [0, 0, 0], X), port('smf28-ultra-1310', [3.0, 0, 1.0], X),
+            'S3 relay as the centre channel; channels along the Source sagittal axis (Y) at 250 µm on both sides.'),
+      'array': {'channels': 4, 'pitch_um': 250.0}},
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'lens_two_reflector', 'array_min_score': 0.95,
+      'target': {'status': 'Computed', 'phase': 'P6a'}}),
+    ('S6-127', 'S6-127 · 8채널 SSC 배열 → FAU, 127 µm', 'S6-127.json', 'Channel array at the standard 127 µm FAU pitch (P6a limit)',
+     {**doc('S6-127', 'S6-127 · 8-channel SSC array → SMF FAU, 127 µm pitch, 1310 nm', 1310.0,
+            port('synthetic-siph-ssc-3um', [0, 0, 0], X), port('smf28-ultra-1310', [3.0, 0, 1.0], X),
+            'Same relay at 127 µm: the micro-lenses and reflectors are wider than the pitch.'),
+      'array': {'channels': 8, 'pitch_um': 127.0}},
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'lens_two_reflector', 'array_max_score': 0.95,
+      'target': {'status': 'Computed', 'phase': 'P6a'}}),
 ]
 
-UNSUPPORTED = [
-    {'id': 'S6', 'title': 'S6 · Channel 배열 → FAU', 'file': None,
-     'decision': 'Channel-to-channel variation through shared optics (P6 or later)',
-     'expect': {'status': 'Unsupported', 'reason': 'Multi-channel arrays are outside the two-Port model', 'target': {'status': 'Computed', 'phase': 'P6'}}},
-]
+UNSUPPORTED = []
 
 
 def write_outputs(root, sid, title, document, result, gallery):
@@ -257,8 +268,11 @@ def main(argv=None):
         ok = observed['status'] == expect['status'] and (
             observed['candidates'] >= expect.get('min_candidates', 0)) and (
             expect.get('reason_contains', '') in (observed['reason'] or '')) and (
-            expect.get('family') in (None, observed['family']))
-        print(f'{sid:9s} {observed["status"]:9s} {observed["family"] or "-":10s} candidates={observed["candidates"]} '
+            expect.get('family') in (None, observed['family'])) and (
+            'array_min_score' not in expect or ((result.get('array') or {}).get('score') or 0) >= expect['array_min_score']) and (
+            'array_max_score' not in expect or ((result.get('array') or {}).get('score') or 0) < expect['array_max_score'])
+        array_note = f' array={result["array"].get("score", 0):.4f}' if result.get('array') else ''
+        print(f'{sid:9s} {observed["status"]:9s} {observed["family"] or "-":10s} candidates={observed["candidates"]}{array_note} '
               f'{"OK" if ok else "MISMATCH"}  {observed["reason"]}')
         index.append({'id': sid, 'title': title, 'file': filename, 'decision': decision, 'expect': expect})
         if args.outputs:

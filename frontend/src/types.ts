@@ -59,6 +59,27 @@ export interface DesignDocument {
   medium_block?: MediumBlock | null;
   families?: { lens_two_reflector?: 'auto' | 'compare' | 'off' };
   tolerances?: Partial<Record<ToleranceKey, number>>;
+  array?: ArraySpec | null;
+}
+
+/** P6a multi-channel array (centre channel = the designed candidate). */
+export interface ArraySpec { channels: number; pitch_um: number; target_pitch_um?: number | null; source_axis?: Vec3; target_axis?: Vec3 }
+
+export interface ArrayChannel { channel: number; target_channel: number; offset_um: number; eta: number; clipped: number; eta_total: number;
+  loss_db: number; eta_matched: number; landing_um?: number; chief_angle_mrad?: number }
+export interface ArrayCandidateRow { candidate_id: string; family?: string; status: string; reason?: string; centre_eta?: number;
+  shared_worst_eta?: number; shared_matched_worst_eta?: number; magnification?: number | null; max_chief_angle_mrad?: number | null;
+  channel_order?: string; per_channel_eta?: number | null; widest_element_um?: number; better?: string; score?: number }
+export interface ArrayReview {
+  status: string; reason?: string; channels: number; pitch_um: number; target_pitch_um?: number; centre_eta?: number;
+  candidate_id?: string; recommended_candidate_id?: string; selected_candidate_id?: string | null; score?: number; better?: string;
+  candidates?: ArrayCandidateRow[]; meaning?: string;
+  shared?: { channels: ArrayChannel[]; worst_eta: number; best_eta: number; uniformity_db: number; widened_by_um: number;
+    crosstalk: { from: number; to: number; coupling: number; db: number | null }[]; magnification: number | null;
+    implied_target_pitch_um: number | null; image_inverted: boolean; channel_order: string; worst_eta_matched: number;
+    max_chief_angle_mrad: number | null };
+  per_channel?: { valid: boolean; reason?: string; pitch_um: number; widest_element_um: number; fits: boolean; eta?: number;
+    clip_loss_db?: number; spill_to_neighbour?: number; spill_db?: number | null };
 }
 
 export interface WhatIfRow {
@@ -270,6 +291,7 @@ export interface Result {
   guidance?: Guidance[];
   nonparaxial_study?: NonparaxialStudy | null;
   families?: FamilyRow[];
+  array?: ArrayReview | null;
   lens_review?: { status: string; candidates: Candidate[]; fail_reasons?: string[]; meaning?: string;
     accept_rule?: { min_nonparaxial_overlap: number } } | null;
   search?: {

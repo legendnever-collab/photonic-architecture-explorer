@@ -1,6 +1,6 @@
 import { api } from './api';
 import type { Store } from './state';
-import type { AlignmentStats, Candidate, NonparaxialStudy, Result } from './types';
+import type { AlignmentStats, ArrayReview, Candidate, NonparaxialStudy, Result } from './types';
 
 type LensReview = NonNullable<Result['lens_review']>;
 import { STATUS_LABEL, el, fmt, nextStep, reasonLabel, familyLabel } from './util';
@@ -52,6 +52,7 @@ export class ResultsPanel {
       el('div', { class: 'muted' }, `두 Port가 한 축 위에 있어 소자 없이 ${fmt(chosen.metrics.total_path_mm, 3)} mm를 자유 전파합니다. `
         + `Overlap η ${fmt(chosen.metrics.normalized_mode_overlap, 4)}(정확한 Gaussian, 축 회전 포함). 거리가 짧을수록 η가 1에 가깝고, 길면 직결 Lens 쌍을 봅니다.`)));
     if (chosen?.alignment) this.root.append(this.alignmentCard(chosen));
+    if (current.array) this.root.append(this.arrayCard(current.array));
     if (current.nonparaxial_study?.cases?.length) this.root.append(this.study(current.nonparaxial_study));
     if (current.status === 'Fail' && this.store.state.doc.medium_block) this.root.append(this.whatifCard());
     if (current.search?.screening_counts) {
@@ -157,6 +158,50 @@ export class ResultsPanel {
   }
 
   /** P4 Family comparison and the automatic choice. */
+  /** P6a: the design replicated as an N-channel array (shared optics vs one copy per channel). */
+  private arrayCard(a: ArrayReview) {
+    const card = el('section', { class: 'card', 'data-card': 'array' }, el('h3', {}, `다채널 배열 — ${a.channels}채널, pitch ${fmt(a.pitch_um, 0)} µm`));
+    if (a.status !== 'Computed') {
+      card.append(el('div', { class: 'muted' }, `계산하지 않음: ${a.reason ?? ''}`));
+      return card;
+    }
+    const label: Record<string, string> = { shared: '공유 광학(지정 Target 배열)', shared_matched: '공유 광학(Target을 결상 위치에 둘 때)', per_channel: '채널별 광학(소자 배열)' };
+    const recommended = a.recommended_candidate_id ?? a.candidate_id;
+    const go = el('button', { 'data-select-candidate': recommended ?? '' }, '이 후보 보기') as HTMLButtonElement;
+    go.addEventListener('click', () => this.store.set({ selected: recommended ?? null }));
+    card.append(el('div', { 'data-array-summary': '' },
+      el('b', {}, `추천 후보 ${recommended} · 최악 채널 η ${fmt(a.score ?? null, 4)} · ${label[a.better ?? ''] ?? a.better}`), ' ', go));
+    const head = el('tr', {}, ...['후보', 'Family', '가운데 η', '공유 최악 η', '공유(결상 위치) 최악 η', '배율', '주광선 최대 각 [mrad]', '채널 순서', '채널별 η(pitch로 자름)', '소자 최대 폭 [µm]'].map((h) => el('th', {}, h)));
+    const rows = (a.candidates ?? []).map((r) => el('tr', { class: r.candidate_id === recommended ? 'selected' : '', 'data-array-candidate': r.candidate_id },
+      el('td', {}, r.candidate_id), el('td', {}, r.family ? familyLabel(r.family) : '—'), el('td', {}, fmt(r.centre_eta ?? null, 4)),
+      el('td', {}, fmt(r.shared_worst_eta ?? null, 4)), el('td', {}, fmt(r.shared_matched_worst_eta ?? null, 4)),
+      el('td', {}, fmt(r.magnification ?? null, 3)), el('td', {}, fmt(r.max_chief_angle_mrad ?? null, 1)),
+      el('td', {}, r.channel_order === 'reversed' ? '뒤집힘' : r.channel_order === 'same' ? '같음' : r.channel_order ?? '—'),
+      el('td', { class: (r.per_channel_eta ?? 0) >= 0.95 ? '' : 'warn' }, fmt(r.per_channel_eta ?? null, 4)), el('td', {}, fmt(r.widest_element_um ?? null, 0))));
+    card.append(el('table', { class: 'grid-table' }, el('thead', {}, head), el('tbody', {}, ...rows)));
+    if (a.shared) {
+      const chHead = el('tr', {}, ...['채널', '위치 [µm]', '→ Target 채널', 'η(공유)', 'Clip', '결상 위치 [µm]', '주광선 각 [mrad]', 'η(결상 위치)'].map((h) => el('th', {}, h)));
+      const chRows = a.shared.channels.map((r) => el('tr', { 'data-array-channel': String(r.channel) }, el('td', {}, String(r.channel)), el('td', {}, fmt(r.offset_um, 1)),
+        el('td', {}, String(r.target_channel)), el('td', {}, fmt(r.eta_total, 4)), el('td', {}, fmt(r.clipped, 4)),
+        el('td', {}, fmt(r.landing_um ?? null, 1)), el('td', {}, fmt(r.chief_angle_mrad ?? null, 2)), el('td', {}, fmt(r.eta_matched, 4))));
+      card.append(el('div', { class: 'subhead' }, `${a.candidate_id} 채널별 (공유 광학)`),
+        el('table', { class: 'grid-table' }, el('thead', {}, chHead), el('tbody', {}, ...chRows)));
+      const xt = a.shared.crosstalk.map((x) => `${x.from}→${x.to}: ${x.db == null ? '—' : fmt(x.db, 1) + ' dB'}`).join(', ');
+      card.append(el('div', { class: 'muted' }, `공유 광학: 결상 배율 ${fmt(a.shared.magnification, 3)}${a.shared.image_inverted ? '(뒤집힘)' : ''}, `
+        + `Target pitch가 ${fmt(a.shared.implied_target_pitch_um, 1)} µm면 결상 위치와 맞음. 인접 채널 Crosstalk ${xt || '—'}.`));
+    }
+    if (a.per_channel) {
+      const p = a.per_channel;
+      card.append(el('div', { class: 'muted' }, p.valid
+        ? `채널별 광학: 가장 넓은 소자 ${fmt(p.widest_element_um, 0)} µm(pitch ${fmt(p.pitch_um, 0)} µm${p.fits ? ' 안' : ' 초과'}). `
+          + `pitch로 자른 η ${fmt(p.eta ?? null, 4)}, 잘림 손실 ${fmt(p.clip_loss_db ?? null, 2)} dB, 이웃 소자로 새는 빛 ${p.spill_db == null ? '—' : fmt(p.spill_db, 1) + ' dB'}(상한).`
+        : `채널별 광학: ${p.reason ?? ''}`));
+    }
+    card.append(el('div', { class: 'muted' }, '공유 광학은 반사면·Lens를 배열 방향으로 넓혀 모든 채널이 같이 쓰는 경우, 채널별 광학은 가운데 채널 광학을 pitch마다 복제(소자 배열)하는 경우입니다. '
+      + 'η는 Scalar Overlap(잘림 포함)이며 편광·코팅·배열 위치 오차는 계산하지 않습니다.'));
+    return card;
+  }
+
   private familyCard(rows: NonNullable<Result['families']>) {
     const head = el('tr', {}, ...['Family', '상태', '후보', '최고 η', '반사면 정렬 최악 [dB]', 'Lens 1 dB 편심 [µm]', 'Passive 1 dB 수율', 'Active 90 % [dB]', '소자', '선택'].map((h) => el('th', {}, h)));
     const body = rows.map((r) => el('tr', { class: r.selected ? 'selected' : '', 'data-family-row': r.key, 'data-selected': String(r.selected) },

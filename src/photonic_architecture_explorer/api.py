@@ -496,7 +496,7 @@ def design(document):
         ambient_ports = adapt_ports(problem['ambient_engine'])
     except (DocumentError, InputIssue, DomainError) as exc:
         return _invalid(document, [{'path': getattr(exc, 'path', '$'), 'message': getattr(exc, 'reason', str(exc))}])
-    report = design_continuous(engine_input, constraints)
+    report = design_continuous(engine_input, constraints, extra_roles=array_roles(document, problem['engine']))
     if report['status'] == 'Fail' and 'divergence' in (report.get('reason') or ''):
         from .nonparaxial import guard_study
         report['nonparaxial_study'] = guard_study(engine_input, constraints)
@@ -567,7 +567,8 @@ def design(document):
     summary = {k: search.get(k) for k in ('status', 'reason', 'grid_points', 'exact_feasible', 'near_match_feasible',
                                           'screening_counts', 'closest_exact', 'elapsed_seconds', 'verification',
                                           'nonparaxial_screen')}
-    return {
+    array_review = array_study(document, candidates, selected_id, ports)
+    result = {
         'schema': RESULT_SCHEMA,
         'status': status,
         'reason': reason,
@@ -590,4 +591,78 @@ def design(document):
         'limitations': report.get('limitations', []),
         'uncomputed': UNCOMPUTED,
         'engine_report': {**report, 'search': {k: v for k, v in search.items() if k != 'map'}},
+        'array': array_review,
     }
+    return _strip_private(result)
+
+
+def _strip_private(value):
+    """Drop in-memory helpers (keys starting with '_', e.g. the alignment System) before JSON output."""
+    if isinstance(value, dict):
+        return {k: _strip_private(v) for k, v in value.items() if not (isinstance(k, str) and k.startswith('_'))}
+    if isinstance(value, list):
+        return [_strip_private(v) for v in value]
+    return value
+
+
+def array_roles(document, engine_input):
+    """P6a: an array asks the two-reflector search for the most telecentric relay along the array axis."""
+    spec = document.get('array')
+    if not spec:
+        return ()
+    if spec.get('source_axis'):
+        sagittal = np.asarray(adapt_ports(engine_input).source.sagittal, float)
+        axis = np.asarray(spec['source_axis'], float)
+        return ('telecentric_s',) if abs(axis @ sagittal) / np.linalg.norm(axis) > 0.7 else ('telecentric_t',)
+    return ('telecentric_s',)
+
+
+ARRAY_CANDIDATES = 10  # candidates (with a ray model) evaluated as arrays
+
+
+def _array_score(study):
+    options = [study['shared']['worst_eta']]
+    if study['per_channel'].get('valid'):
+        options.append(study['per_channel'].get('eta') or 0.0)
+    return max(options)
+
+
+def array_study(document, candidates, selected_id, ports):
+    """P6a: every accepted candidate (with a ray model) evaluated as an array; the best worst-channel η is recommended."""
+    spec = document.get('array')
+    if not spec:
+        return None
+    from . import array as array_module
+    real = adapt_ports(to_engine_problem(document)['engine'])
+    pool = [c for c in candidates if ((c.get('alignment') or {}).get('_system') is not None)
+            and c.get('accepted', True) is not False][:ARRAY_CANDIDATES]
+    if not pool:
+        return {'status': 'Uncomputed', 'channels': spec.get('channels'), 'pitch_um': spec.get('pitch_um'),
+                'reason': 'no designed candidate with a ray model to replicate'}
+    rows, studies = [], {}
+    for c in pool:
+        try:
+            study = array_module.study(c['alignment']['_system'], spec, real)
+        except (DomainError, ValueError, np.linalg.LinAlgError) as exc:
+            rows.append({'candidate_id': c['id'], 'family': c.get('family'), 'status': 'Uncomputed', 'reason': str(exc)})
+            continue
+        if study.get('status') != 'Computed':
+            rows.append({'candidate_id': c['id'], 'family': c.get('family'), **study})
+            continue
+        studies[c['id']] = study
+        sh, per = study['shared'], study['per_channel']
+        rows.append({'candidate_id': c['id'], 'family': c.get('family'), 'status': 'Computed',
+                     'centre_eta': study['centre_eta'], 'shared_worst_eta': sh['worst_eta'],
+                     'shared_matched_worst_eta': sh['worst_eta_matched'], 'magnification': sh['magnification'],
+                     'max_chief_angle_mrad': sh['max_chief_angle_mrad'], 'channel_order': sh['channel_order'],
+                     'per_channel_eta': per.get('eta') if per.get('valid') else None,
+                     'widest_element_um': per['widest_element_um'], 'better': study['better'],
+                     'score': _array_score(study)})
+    if not studies:
+        return {'status': 'Uncomputed', 'channels': spec.get('channels'), 'pitch_um': spec.get('pitch_um'),
+                'candidates': rows, 'reason': 'no candidate could be traced as an array'}
+    best_id = max(studies, key=lambda k: _array_score(studies[k]))
+    out = dict(studies[best_id])
+    out.update({'candidate_id': best_id, 'selected_candidate_id': selected_id, 'candidates': rows,
+                'recommended_candidate_id': best_id, 'score': _array_score(studies[best_id])})
+    return out

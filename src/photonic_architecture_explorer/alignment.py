@@ -210,7 +210,8 @@ def study(system, tolerances=None, samples=SAMPLES):
                             'travel_unit': 'um' if group == 'translation' else 'mrad',
                             'practical': bool(travel.max() <= ACTIVE_RANGE[group])})
     options.sort(key=lambda o: (not o['practical'], o['p90_db']))
-    return {'model': 'chief-ray Jacobian + exact Gaussian offset/tilt overlap (focus and size changes not included)',
+    return {'_system': system,  # P6a: kept for the array study of the selected candidate; removed before JSON output
+            'model': 'chief-ray Jacobian + exact Gaussian offset/tilt overlap (focus and size changes not included)',
             'samples': samples, 'seed': SEED, 'distribution': 'uniform within ± tolerance, independent',
             'tolerances': tolerances, 'passive': _stats(passive), 'single': single,
             'active': options[:6], 'best_compensator': options[0] if options and options[0]['practical'] else None,
