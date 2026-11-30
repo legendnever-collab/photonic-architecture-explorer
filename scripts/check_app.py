@@ -366,6 +366,19 @@ def main():
         check(status == 'Computed' and page.locator('[data-family-row="direct_free"][data-selected="true"]').count() == 1,
               f'T2 direct free space: {status}', failures)
         page.screenshot(path=str(out / 'p4c_T2_direct_free.png'))
+        # P4d: elliptical → round, collinear: lens pair + cylindrical telescope
+        load_scenario(page, 'T7')
+        status = design(page, 900)
+        summary['T7_status'] = status
+        check(status == 'Computed' and page.locator('[data-family-row="direct_anamorphic"][data-selected="true"]').count() == 1,
+              f'T7 lens pair + cylindrical telescope: {status}', failures)
+        page.locator('tr[data-candidate]').first.click()
+        page.wait_for_timeout(400)
+        check(page.locator('[data-lens-detail] tbody tr[data-lens-material]').count() == 4, 'T7 lens detail rows', failures)
+        page.click('.tab[data-view="all"]')
+        page.wait_for_timeout(300)
+        check(page.locator('[data-kind="lens"]').count() >= 4, 'T7 four lens outlines', failures)
+        page.screenshot(path=str(out / 'p4d_T7_anamorphic.png'))
         load_scenario(page, 'T6')
         status = design(page, 900)  # three reflectors + Lens fits: ≈ 2 min locally, slower on CI runners
         summary['T6_status'] = status

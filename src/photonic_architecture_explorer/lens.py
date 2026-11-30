@@ -519,17 +519,44 @@ def choose_material(port, engine_document=None):
     return lens_material('silicon', port.mode.wavelength)
 
 
-def lens_family(engine_document, constraints, guard=0.1, options=LENS_EXPANSION_OPTIONS, cases=3):
-    """Micro-lens + two-reflector relays for Ports beyond the divergence guard (accepted only non-paraxially)."""
-    import copy
+def lens_family(engine_document, constraints, guard=0.1, options=LENS_EXPANSION_OPTIONS, cases=3, sides=None):
+    """Micro-lens + two-reflector relays for Ports beyond the divergence guard (accepted only non-paraxially).
+
+    `sides` forces the lensed Ports (P4d study). A lens on one Port only of a symmetric SMF pair was measured in P4d
+    (T3, T4: no real exact-q power, Near-match η ≤ 0.76 unconverged) and is not tried automatically.
+    """
     from .external import adapt_ports
-    from .search import APERTURE_FACTOR, design_continuous
-    from .freeform import candidate_mirrors
     ports = adapt_ports(engine_document)
-    sides = [side for side in ('source', 'target')
-             if max(p['divergence_rad'] for p in getattr(ports, side).mode.parameters()) > guard]
+    if sides is None:
+        sides = [side for side in ('source', 'target')
+                 if max(p['divergence_rad'] for p in getattr(ports, side).mode.parameters()) > guard]
     if not sides:
         return None
+    return _lens_family_sides(engine_document, constraints, ports, list(sides), options, cases)
+
+
+
+
+def lens_body_clash(lenses, constraints):
+    """First Port body that a designed (paraxial) lens volume enters, else None."""
+    if constraints is None or constraints.bodies is None:
+        return None
+    from .search import body_violation
+    for l in lenses:  # the paraxial lens is not yet bent/fitted: its volume is taken between the two vertices
+        ends = [list(np.array(l.vertex) * 1e3), list(np.array(l.curved_vertex) * 1e3)]
+        entry = {'outline_mm': [ends], 'flat_vertex_mm': list(np.array(l.vertex) * 1e3),
+                 'curved_vertex_mm': list(np.array(l.curved_vertex) * 1e3), 'axis': list(l.axis),
+                 'clear_radius_um': l.radius * 1e6}
+        found = body_violation(constraints.bodies, body_points(entry), 'lens body', constraints.clearance)
+        if found:
+            return found
+    return None
+
+
+def _lens_family_sides(engine_document, constraints, ports, sides, options, cases):
+    import copy
+    from .search import APERTURE_FACTOR, design_continuous
+    from .freeform import candidate_mirrors
     runs = []
     for theta in options:
         try:
@@ -540,7 +567,12 @@ def lens_family(engine_document, constraints, guard=0.1, options=LENS_EXPANSION_
                 lenses.append(design(port, theta, material['index'], side))
                 lenses[-1].material = {**material, 'relative_index': lenses[-1].index}
         except DomainError as exc:
-            runs.append({'theta_out_rad': theta, 'status': 'Fail', 'reason': str(exc), 'candidates': []})
+            runs.append({'theta_out_rad': theta, 'status': 'Fail', 'reason': str(exc), 'candidates': [], 'sides': list(sides)})
+            continue
+        clash = lens_body_clash(lenses, constraints)
+        if clash:  # P4d: the lens itself sits inside another Port's body (e.g. a fibre crossing the Source axis)
+            runs.append({'theta_out_rad': theta, 'status': 'Fail', 'reason': f'constraint: {clash}', 'candidates': [],
+                         'sides': list(sides)})
             continue
         equivalent = copy.deepcopy(engine_document)
         for l in lenses:
@@ -569,7 +601,7 @@ def lens_family(engine_document, constraints, guard=0.1, options=LENS_EXPANSION_
         counts = (report.get('search') or {}).get('screening_counts') or {}
         if report['status'] == 'Fail' and counts:  # P4c: name the dominant rejection (e.g. a lens-enlarged Port body)
             reason = f"{reason}; most rejected: {max(counts, key=counts.get)}"
-        runs.append({'theta_out_rad': theta, 'status': report['status'], 'reason': reason,
+        runs.append({'theta_out_rad': theta, 'status': report['status'], 'reason': reason, 'sides': list(sides),
                      'lenses': [lens_record(l, getattr(ports, l.side)) for l in lenses], 'candidates': rows})
         if any(r['status'] == 'Computed' and r['nonparaxial_check']['normalized_mode_overlap'] >= LENS_ACCEPT_ETA
                for r in rows if 'nonparaxial_check' in r):
@@ -697,6 +729,40 @@ def extend_scene(scene, lens, port, samples=12):
         'uncoated_transmission': lens.material.get('uncoated_normal_transmission_two_faces'),
         'outline_mm': outline(lens)})
     return scene
+
+
+BODY_SAMPLE_M = 25e-6  # spacing of the lens-volume samples tested against Port bodies (< a 125 µm fibre radius / 2)
+
+
+def body_points(entry):
+    """[m] Points filling a lens scene entry (its outline plus a volume grid of the bounding cylinder or, for a
+    cylindrical lens, the bounding box), so that a thin Port body crossing the lens interior is detected (P4d: the
+    outline alone missed a fibre passing through a lens side wall)."""
+    outline_points = np.array([q for line in entry['outline_mm'] for q in line]) * 1e-3
+    flat, curved = np.array(entry['flat_vertex_mm']) * 1e-3, np.array(entry['curved_vertex_mm']) * 1e-3
+    axis = np.array(entry['axis'], float)
+    z = outline_points @ axis
+    z0, z1 = z.min(), z.max()
+    centre = (flat + curved) / 2
+    centre = centre - axis * (centre @ axis)  # transverse position of the lens axis
+    radius = entry['clear_radius_um'] * 1e-6
+    if entry.get('kind') == 'cylindrical':
+        u = np.array(entry['profile_axis'], float)
+        g = np.cross(axis, u)
+        hu, hg = radius, entry['half_length_um'] * 1e-6
+    else:
+        u = np.cross(axis, [0.0, 0.0, 1.0] if abs(axis[2]) < 0.9 else [1.0, 0.0, 0.0])
+        u /= np.linalg.norm(u)
+        g = np.cross(axis, u)
+        hu = hg = radius
+    nz = max(int((z1 - z0) / BODY_SAMPLE_M) + 1, 2)
+    nu, ng = max(int(2 * hu / BODY_SAMPLE_M) + 1, 3), max(int(2 * hg / BODY_SAMPLE_M) + 1, 3)
+    Z, U, G = np.meshgrid(np.linspace(z0, z1, nz), np.linspace(-hu, hu, nu), np.linspace(-hg, hg, ng), indexing='ij')
+    if entry.get('kind') != 'cylindrical':
+        keep = U ** 2 + G ** 2 <= radius ** 2
+        Z, U, G = Z[keep], U[keep], G[keep]
+    volume = centre + np.outer(Z.ravel(), axis) + np.outer(U.ravel(), u) + np.outer(G.ravel(), g)
+    return np.vstack([outline_points, volume])
 
 
 def obstruction(scene, entry, tail=math.sqrt(math.log(1e6) / 2)):

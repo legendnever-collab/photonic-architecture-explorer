@@ -169,12 +169,12 @@ SCENARIOS = [
      doc('T3', 'T3 · SMF-28 → SMF-28 arriving downwards', 1310.0,
          port('smf28-ultra-1310', [0, 0, 0], X), port('smf28-ultra-1310', [1.0, 0, 1.0], [0.0, 0.0, -1.0]),
          'Target 1 mm above, light arriving travelling −Z: the old half-space behind it covered the Source axis.'),
-     {'status': 'Computed', 'min_candidates': 1, 'target': {'status': 'Computed', 'phase': 'P4c'}}),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'near_match', 'target': {'status': 'Computed', 'phase': 'P4c'}}),
     ('T4', 'T4 · SMF → Source 뒤쪽 SMF', 'T4.json', 'Target behind the Source plane (P4c)',
      doc('T4', 'T4 · SMF-28 → SMF-28 behind the Source plane', 1310.0,
          port('smf28-ultra-1310', [0, 0, 0], X), port('smf28-ultra-1310', [-1.0, 0, 1.0], Z),
          'Target 1 mm behind the Source plane, travelling +Z.'),
-     {'status': 'Computed', 'min_candidates': 1, 'target': {'status': 'Computed', 'phase': 'P4c'}}),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'near_match', 'target': {'status': 'Computed', 'phase': 'P4c'}}),
     ('T5', 'T5 · SMF → 되돌아오는 SMF(U자, 1 mm 위)', 'T5.json', 'U-turn: Lens + two reflectors (P4c curvature rescue)',
      doc('T5', 'T5 · SMF-28 → SMF-28, U-turn 1 mm above', 1310.0,
          port('smf28-ultra-1310', [0, 0, 0], X), port('smf28-ultra-1310', [0.0, 0, 1.0], [-1.0, 0.0, 0.0]),
@@ -186,6 +186,13 @@ SCENARIOS = [
             'T5 with families.lens_two_reflector = off: the search falls back to three reflectors (flat middle fold).'),
       'families': {'lens_two_reflector': 'off'}},
      {'status': 'Computed', 'min_candidates': 1, 'family': 'lens_three_reflector', 'target': {'status': 'Computed', 'phase': 'P4c'}}),
+    ('T7', 'T7 · 타원 Laser → SSC 일직선 3 mm', 'T7.json', 'Collinear elliptical → round: lens pair + cylindrical telescope (P4d)',
+     doc('T7', 'T7 · DFB laser class (1.5 × 3.5 µm) → SSC class (3 µm), collinear 3 mm', 1310.0,
+         synthetic_port('DFB laser class (Synthetic)', [1.5, 3.5], [0, 0, 0], X,
+                        note='Representative laser-class elliptical mode; not a specific device'),
+         port('synthetic-siph-ssc-3um', [3.0, 0, 0], X),
+         'Rotational lenses keep the 2.3:1 aspect ratio (direct pair ≈ 0.85); a cylindrical telescope fixes one axis.'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'direct_anamorphic', 'target': {'status': 'Computed', 'phase': 'P4d'}}),
 ]
 
 UNSUPPORTED = [

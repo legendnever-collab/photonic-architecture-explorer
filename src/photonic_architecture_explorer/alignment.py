@@ -76,7 +76,9 @@ class Body:
         out = []
         for e in self.elements:
             if isinstance(e[0], str) and e[0] == 'refract':
-                out.append((e[0], point(e[1]), vector(e[2]), *e[3:]))
+                profile = e[9] if len(e) > 9 and e[9] is not None else None  # P4d cylindrical surface
+                tail = e[3:9] + ((vector(profile) if profile is not None else None, *e[10:]) if len(e) > 9 else ())
+                out.append((e[0], point(e[1]), vector(e[2]), *tail))
             else:
                 out.append((point(e[0]), vector(e[1]), vector(e[2]), vector(e[3]), *e[4:]))
         return out

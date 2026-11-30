@@ -214,6 +214,26 @@ S2a-1310-glass 0.958 → 0.956, S4 0.994~0.999 → 0.995~0.999, S4-glass 0.987~0
 
 나머지 S1~S5 결과와 기대값은 바뀌지 않았다(`build_scenarios.py` 전체 OK).
 
+## P4d(구조 보강)에서 추가한 검사
+
+`tests/test_p4d_structures.py`, 시나리오 T7, `scripts/check_app.py`(T7).
+
+| 대상 | 검사 |
+|---|---|
+| 원통면 추적 | profile 축 광선만 꺾임(출사각 = −h/f, 상대 1e-3), 다른 축은 0(1e-12), 직사각형 구경(반폭·반길이 경계 안/밖) |
+| Cylindrical 행렬 | profile 축 Power −(n−1)c, 다른 축은 유리 두께 t/n 이동, ABCD q 변환 |
+| 타원 직결 | T7 Family `direct_anamorphic`, 비근축 η ≥ 0.95, Lens 순서 L1·C1·C2·L2, 반폭/|f| ≤ 0.2, 회전 대칭 Lens 쌍은 η < 0.95, 경로 연속(1e-9 mm), Lens 검산 목록 4개 |
+| 산출물 | Cylindrical 부호 32·34, 이름 "Cylindrical", 모든 부품 메시 양의 부피 |
+| Lens 몸체 | T3에서 θ' 0.005 Source Lens가 Target Fiber와 겹침 → 검출, θ' 0.02는 통과. 부피 점이 축 근처까지 채워짐 |
+| 한쪽 Lens 옵션 | `sides=['source']` 강제 실행 |
+| 화면 | T7 선택 행, Lens 상세 4행, Lens 외곽 4개 이상 |
+
+| 시나리오 | 배치 | 선택 Family | 최종 η(비근축) |
+|---|---|---|---|
+| T7 | 타원 Laser(1.5 × 3.5 µm) → SSC 3 µm, 직결 3 mm | Lens 쌍 + Cylindrical 2개 | 0.992 (회전 대칭 Lens 쌍 0.85) |
+| T7 변형 | 같은 Port, 2 mm | (채택 없음) | 0.944 |
+| T3·T4 | P4c와 같음 | Near-match | 한쪽 Lens도 해 없음 |
+
 ## P5(특허·설계 산출물)에서 추가한 검사
 
 `tests/test_p5_outputs.py`, `scripts/check_app.py`(T1 산출물 내려받기·보고서 열기), `scripts/build_scenarios.py --outputs`(CI 산출물 `results/p5-outputs`).

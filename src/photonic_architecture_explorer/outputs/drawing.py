@@ -168,9 +168,15 @@ def parts_rows(asm: Assembly):
                                  f'{2 * m["half_mm"][2]:.3f} × {2 * m["half_mm"][1]:.3f}', '—',
                                  '뒤 공간 전체(일부만 그림)' if m.get('kind') == 'halfspace' else 'Chip'))
         elif part.kind == 'lens':
-            rows.append(_row(part.numeral, part.name_ko, _vec(m['flat_vertex_mm']), _vec(m['axis']),
-                             f'f {m["focal_length_um"] / 1000:.3f}', f'Ø {2 * m["clear_radius_um"] / 1000:.3f}', '—',
-                             f'{m["material"]}, 두께 {m["thickness_um"] / 1000:.3f}, 평면 꼭짓점 기준'))
+            if m.get('kind') == 'cylindrical':
+                rows.append(_row(part.numeral, part.name_ko, _vec(m['curved_vertex_mm']), _vec(m['axis']),
+                                 f'f {m["focal_length_um"] / 1000:.3f} (굴절 축 {_vec(m["profile_axis"], 2)})',
+                                 f'{2 * m["clear_radius_um"] / 1000:.3f} × {2 * m["half_length_um"] / 1000:.3f}', '—',
+                                 f'{m["material"]}, 두께 {m["thickness_um"] / 1000:.3f}, 곡면 꼭짓점 기준, 구면 원통'))
+            else:
+                rows.append(_row(part.numeral, part.name_ko, _vec(m['flat_vertex_mm']), _vec(m['axis']),
+                                 f'f {m["focal_length_um"] / 1000:.3f}', f'Ø {2 * m["clear_radius_um"] / 1000:.3f}', '—',
+                                 f'{m["material"]}, 두께 {m["thickness_um"] / 1000:.3f}, 평면 꼭짓점 기준'))
         elif part.kind == 'mirror':
             r = ['∞' if not k or not math.isfinite(k) else f'{k:.3f}' for k in m['radius_of_curvature_ts_mm']] \
                 if not m['flat'] else ['∞', '∞']

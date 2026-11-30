@@ -93,7 +93,25 @@ def _half_profile(meta, loop):
     return np.vstack([[z[before], 0.0], prof, [z[after], 0.0]]), flat, axis
 
 
+def extrude(loop, direction, half_length):
+    """Closed prism: a planar closed loop swept ± half_length along `direction` (caps as fans from the centroid)."""
+    ring = np.asarray(loop, float)[:-1]  # drop the repeated first point
+    g = np.asarray(direction, float)
+    n = len(ring)
+    vertices = np.vstack([ring - g * half_length, ring + g * half_length,
+                          (ring.mean(axis=0) - g * half_length)[None], (ring.mean(axis=0) + g * half_length)[None]])
+    k = np.arange(n)
+    k1 = (k + 1) % n
+    sides = _quads(k, k1, k1 + n, k + n)
+    c0, c1 = 2 * n, 2 * n + 1
+    caps = np.vstack([np.column_stack([np.full(n, c0), k1, k]), np.column_stack([np.full(n, c1), k + n, k1 + n])])
+    return _outward(vertices, np.vstack([sides, caps]))
+
+
 def lens_mesh(meta, loop, segments=48):
+    if meta.get('kind') == 'cylindrical':  # P4d: the profile section swept along the generator
+        axis, profile = np.asarray(meta['axis'], float), np.asarray(meta['profile_axis'], float)
+        return extrude(loop, np.cross(axis, profile), meta['half_length_um'] * 1e-3)
     prof, flat, axis = _half_profile(meta, loop)
     return revolve(prof, flat, axis, segments)
 

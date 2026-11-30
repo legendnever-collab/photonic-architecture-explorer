@@ -320,6 +320,11 @@ def extra_families(engine_input, constraints, problem, tolerances=None, need_mor
         out.append({'key': 'direct_lens_pair', 'label': '직결 Lens 쌍', 'elements': 2, 'status': pair['status'],
                     'reason': pair.get('reason'), 'accepted': [c for c in pair['candidates'] if c['accepted']],
                     'candidates': pair['candidates']})
+        ana = study.get('anamorphic')
+        if ana:
+            out.append({'key': 'direct_anamorphic', 'label': '직결 Lens 쌍 + Cylindrical 2개', 'elements': 4,
+                        'status': ana['status'], 'reason': ana.get('reason'),
+                        'accepted': [c for c in ana['candidates'] if c['accepted']], 'candidates': ana['candidates']})
     one = single.study(engine_input, constraints, problem, tolerances)
     if one:
         bare, lensed = one['bare'], one['lensed']
@@ -414,7 +419,7 @@ def lens_family_review(engine_input, constraints, problem, ports, guard=0.1, tol
     candidates, reasons, runs = [], [], []
     for run in family['runs']:
         runs.append({'theta_out_rad': run['theta_out_rad'], 'status': run['status'], 'reason': run.get('reason'),
-                     'lenses': run.get('lenses', [])})
+                     'lenses': run.get('lenses', []), 'sides': run.get('sides')})
         if run['status'] != 'Computed':
             reasons.append(run.get('reason') or run['status'])
         for row in run['candidates']:
@@ -425,7 +430,7 @@ def lens_family_review(engine_input, constraints, problem, ports, guard=0.1, tol
             constraint = None
             for lens_object in row['lens_objects']:
                 lens_module.extend_scene(record['scene'], lens_object, getattr(real, lens_object.side))
-                points = np.array([q for line in record['scene']['lenses'][-1]['outline_mm'] for q in line]) * 1e-3
+                points = lens_module.body_points(record['scene']['lenses'][-1])
                 found = surface_violation(real, constraints, points)
                 if found and constraint is None:
                     constraint = found.replace('corrected surface', 'lens body')

@@ -166,14 +166,22 @@ def _mirror_part(mirror, numeral, index):
                       'footprint_um': mirror['beam_footprint_radius_ts_um']})
 
 
+ORDINAL_KO = ['제1', '제2', '제3', '제4', '제5', '제6']
+ORDINAL_EN = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth']
+
+
 def _lens_part(lens, numeral, index):
     sections = [np.asarray(o, float) for o in lens['outline_mm']]
     flat, curved = np.asarray(lens['flat_vertex_mm'], float), np.asarray(lens['curved_vertex_mm'], float)
-    ordinal = ['제1', '제2', '제3'][index]
-    return Part(numeral, lens['id'], 'lens', f'{ordinal} 렌즈 (비구면)', f'{["first", "second", "third"][index]} lens',
-                edges=sections, faces=sections[:2], anchor=(flat + curved) / 2 + _unit(lens['axis']) * 0.0,
-                meta={k: lens[k] for k in ('side', 'flat_vertex_mm', 'curved_vertex_mm', 'axis', 'focal_length_um',
-                                           'thickness_um', 'clear_radius_um', 'material', 'relative_index')})
+    cylindrical = lens.get('kind') == 'cylindrical'
+    kind_ko = 'Cylindrical, 한 축 굴절' if cylindrical else '비구면'
+    return Part(numeral, lens['id'], 'lens', f'{ORDINAL_KO[index]} 렌즈 ({kind_ko})',
+                f'{ORDINAL_EN[index]} {"cylindrical " if cylindrical else ""}lens',
+                edges=sections, faces=sections[:2], anchor=(flat + curved) / 2,
+                meta={**{k: lens[k] for k in ('side', 'flat_vertex_mm', 'curved_vertex_mm', 'axis', 'focal_length_um',
+                                              'thickness_um', 'clear_radius_um', 'material', 'relative_index')},
+                      'kind': lens.get('kind', 'aspheric'), 'profile_axis': lens.get('profile_axis'),
+                      'half_length_um': lens.get('half_length_um')})
 
 
 def _block_part(document, path, scale, numeral):
@@ -213,7 +221,8 @@ def build(document, result, candidate_id=None):
     frame = _frame(path, source['direction'])
     scale = float(max(np.ptp(path, axis=0).max(), 1e-3))
     parts = _port_parts(document, result, 'source', 10, scale) + _port_parts(document, result, 'target', 20, scale)
-    for i, lens in enumerate(sorted(scene.get('lenses') or [], key=lambda l: 0 if l['side'] == 'source' else 1)):
+    order = {'source': 0, 'middle': 1, 'target': 2}
+    for i, lens in enumerate(sorted(scene.get('lenses') or [], key=lambda l: order.get(l['side'], 1))):
         parts.append(_lens_part(lens, 30 + 2 * i, i))
     for i, mirror in enumerate(scene.get('mirrors') or []):
         parts.append(_mirror_part(mirror, 40 + 2 * i, i))
