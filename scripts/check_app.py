@@ -388,6 +388,17 @@ def main():
         page.wait_for_timeout(300)
         check(page.locator('[data-kind="lens"]').count() >= 4, 'T7 four lens outlines', failures)
         page.screenshot(path=str(out / 'p4d_T7_anamorphic.png'))
+        load_scenario(page, 'S7-A')
+        status = design(page, 900)
+        summary['S7-A_status'] = status
+        check(status == 'Computed' and page.locator('[data-family-row="close_lens"][data-selected="true"]').count() == 1,
+              f'S7-A close lenses at 127 µm: {status}', failures)
+        page.locator('tr[data-candidate]').first.click()
+        page.wait_for_timeout(400)
+        check(page.locator('[data-close-lens]').count() == 2 and page.locator('[data-wave-check="Computed"]').count() == 1,
+              'S7-A close-lens detail rows and field check', failures)
+        check(page.locator('[data-card="array"]').count() == 1, 'S7-A array card', failures)
+        page.screenshot(path=str(out / 'p7a_S7A_close_lens.png'))
         load_scenario(page, 'T6')
         status = design(page, 900)  # three reflectors + Lens fits: ≈ 2 min locally, slower on CI runners
         summary['T6_status'] = status

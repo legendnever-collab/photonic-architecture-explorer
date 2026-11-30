@@ -359,11 +359,35 @@ export class ResultsPanel {
           : `비근축 Scalar 검산 η ${fmt(c.nonparaxial_check.normalized_mode_overlap ?? null, 4)} (근축 η ${fmt(c.metrics.normalized_mode_overlap, 4)}) · `
             + `격자 변화 ${(c.nonparaxial_check.grid_change ?? 0).toExponential(1)} · Aperture 밖 Power ${(c.nonparaxial_check.clipped_power_fraction ?? 0).toExponential(1)} · `
             + '각스펙트럼 + 실제 곡면 광선, 모서리 회절·편광·Fresnel 계수 제외')] : []),
+      ...(c.close_lens ? [this.closeLens(c)] : []),
       ...(c.freeform?.reflectors ? [this.freeform(c)] : []),
       ...(tensor && c.ray_transfer_check ? [el('div', { class: 'muted', 'data-model': 'qtensor' },
         `q-tensor 모델(평면 밖 경로): 반사면 곡률 축은 각 반사면의 주곡률 방향입니다(3D에서 확인). Ray-transfer 검산 상대차 `
         + `${c.ray_transfer_check.q_tensor_relative_difference.toExponential(1)}, Symplectic 오차 ${c.ray_transfer_check.symplectic_error.toExponential(1)}`)] : []),
       el('div', { class: 'muted' }, `총 광경로 ${fmt(c.metrics.total_path_mm, 4)} mm${c.metrics.ambient_path_mm ? ` (외부 ${fmt(c.metrics.ambient_path_mm, 4)} mm 포함)` : ''} · 최대 투영 Beam 반경 ${fmt(c.metrics.max_projected_beam_radius_um, 2)} µm · Mode mismatch ${fmt(c.metrics.mode_mismatch_db, 4)} dB`));
+  }
+
+  private closeLens(c: Candidate) {
+    const info = c.close_lens!;
+    const wc = c.wave_check;
+    const form: Record<string, string> = { singlet: '독립 Lens(양면 비구면)', surface: '기판 면에 형성한 Lens', bonded: 'Port 끝면 접합 Lens' };
+    const head = el('tr', {}, ...['위치', '형태', '지름 [µm]', '초점거리 [µm]', '재료', 'Port–Lens [µm]'].map((h) => el('th', {}, h)));
+    const rows = (['source', 'target'] as const).map((side) => {
+      const d = info[side];
+      return el('tr', { 'data-close-lens': side }, el('td', {}, side === 'source' ? 'Source 쪽' : 'Target 쪽'), el('td', {}, form[d.form] ?? d.form),
+        el('td', {}, fmt(2 * d.clear_radius_um, 1)), el('td', {}, fmt(d.focal_length_um, 1)),
+        el('td', {}, d.material ? `${d.material}${d.material_index ? ` (n ${fmt(d.material_index, 4)})` : ''}` : '기판 재료'),
+        el('td', {}, fmt(d.port_distance_um ?? null, 1)));
+    });
+    const margins = info.substrate_margins_um;
+    return el('div', { 'data-close-lens-detail': c.id },
+      el('div', { class: 'subhead' }, '근접 Lens (P7a)'),
+      el('table', { class: 'grid-table' }, el('thead', {}, head), el('tbody', {}, ...rows)),
+      el('div', { class: 'muted', 'data-wave-check': wc?.status ?? '' },
+        `근접장 검산(Radial 각스펙트럼 + 면 Slab 광선) η ${fmt(wc?.normalized_mode_overlap ?? null, 4)} (${wc?.status ?? '—'}) · `
+        + `수렴 변화 ${(wc?.convergence_change ?? 0).toExponential(1)} (기준 ${wc?.convergence_limit ?? '—'}) · Aperture 밖 Power ${(wc?.clipped_power_fraction ?? 0).toExponential(1)} · 근축 η ${fmt(c.metrics.normalized_mode_overlap, 4)}`),
+      ...(margins ? [el('div', { class: 'muted' }, '기판 여유: ' + Object.entries(margins).map(([k, v]) =>
+        `${({ above_um: '상면까지', below_um: '하면까지', cavity_um: 'Cavity' } as Record<string, string>)[k] ?? k} ${fmt(v, 1)} µm`).join(' · '))] : []));
   }
 
   private rejections(counts: Record<string, number>, total?: number, elapsed?: number) {

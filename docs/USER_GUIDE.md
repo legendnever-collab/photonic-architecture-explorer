@@ -83,6 +83,14 @@ Family 비교 표에 "직결 Lens 쌍 + Cylindrical 2개"로 나오고, Lens 상
 - 채널별 광학은 가장 넓은 소자 폭을 pitch와 비교하고, pitch로 잘랐을 때의 손실을 보여 줍니다.
 - 예: S6(4채널 250 µm)는 채널별 광학 0.979, S6-127(127 µm)은 0.44입니다. 127 µm FAU에는 지금 구조의 Lens(Ø 0.67 mm)가 너무 큽니다.
 
+**근접 Lens·1T 기판(P7a)**: 두 Port가 한 축 위에 있고 배열 pitch, "Lens 크기 제한", "기판 두께(1T) 안에 Lens" 중 하나를 켜거나 축 위에 Glass 면이 있으면,
+Port 끝면 가까이 두는 소형 Lens 구조를 계산합니다. Family 비교 표에 "근접 Lens 직결"로 나오고, 후보 상세에 양쪽 Lens 형태(독립 Lens·기판 면 Lens·끝면 접합 Lens),
+지름, 초점거리, Port–Lens 거리, 근접장 검산 η와 기판 여유가 보입니다.
+- Lens 지름은 0.9 × pitch(또는 입력한 최대 지름) 이하입니다. 127 µm FAU → 1.0 mm 유리 → SSC 3 µm(S7-A)는 기판 면 Lens + 독립 Lens로 계산됩니다.
+- 50 µm pitch(S7-A50)는 실패하며, 사유에 "pitch limit"과 함께 그 pitch의 Lens로 평행광이 유지되는 거리와 Port 사이 거리가 나옵니다.
+- 기판 Cavity(Case B, S7-B)를 쓰면 Cavity 상자를 넣습니다. Lens 몸체가 Cavity나 기판 두께 밖으로 나가면 후보에서 빠집니다.
+- 근접장 검산은 원형 Mode만 계산합니다(타원 Mode는 P7b).
+
 **Port 몸체(P4c)**: "공간·제작 제약" 카드에서 Source·Target 몸체를 고른다. 자동이면 SMF는 Ø125 µm Fiber 원통, Chip·Laser는 끝면 뒤 공간 전체다.
 Ferrule이면 Fiber 지름을 1250 µm로, Chip 크기를 알면 직육면체로 바꾼다. 반사면·Lens·Beam이 몸체 안에 들어가는 후보는 빠진다.
 

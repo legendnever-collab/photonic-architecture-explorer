@@ -251,6 +251,32 @@ S2a-1310-glass 0.958 → 0.956, S4 0.994~0.999 → 0.995~0.999, S4-glass 0.987~0
 | T7 변형 | 같은 Port, 2 mm | (채택 없음) | 0.944 |
 | T3·T4 | P4c와 같음 | Near-match | 한쪽 Lens도 해 없음 |
 
+## P7a(근접 Lens·1T 기판)에서 추가한 검사
+
+`tests/test_p7_close_lens.py`, 시나리오 S7-A·S7-A50·S7-B, `scripts/check_app.py`(S7-A).
+
+| 대상 | 검사 | 결과 |
+|---|---|---|
+| 자유 전파 | QDHT 전력 보존, Gaussian 해석해와 Overlap(50·200 µm) | 전력 1 ± 1e-8, η > 1 − 2e-4(차이는 근축 Gaussian과 정확 각스펙트럼의 차이) |
+| 평면 계면 | 유리(n 1.4468) 안 q = n·q(수직 입사) | η > 1 − 1e-4 |
+| 단일 원뿔면 | SMF·유리 WG Mode를 κ = −(n₁/n₂)² 면으로 평행광(공기→유리, 유리→공기) | η 0.993~0.996, 수렴 변화 ≤ 7e-4 |
+| 광선 검산과 일치 | SMF Aplanatic Lens 쌍 2 mm(T1 배치, Lens 6 z_R, 두 Waist 겹침) | 광선 1.0000, Field 0.99998(차 < 5e-4) |
+| 광선 검산의 맹점 | SSC Lens 쌍 1 mm(두 Waist 0.7 mm 떨어짐, z_R ≈ 1 mm) | 광선 0.9998, 근축 0.89, Field 0.89 |
+| 근접 영역 | SMF Lens 2 z_R | 광선 1.000, Field 0.980 |
+| 역방향 | 같은 Lens를 반대 방향으로(평행광 → SSC) | 0.99921 대 0.99914 |
+| SSC 단일 원뿔면 | 끝면 접합 Lens, SSC 3 µm | 0.72(진폭 분포 왜곡, 사인 조건 불만족) |
+| 기판·Cavity | 상면·하면·Cavity 밖 판정, 문서 검증(`lens_design`, `constraints.substrate`) | 경로·메시지 |
+| 화면 | S7-A Family 선택, 양쪽 Lens 행, Field 검산 Computed, 배열 카드 | — |
+
+| 시나리오 | 배치(가정) | 결과 |
+|---|---|---|
+| S7-A | SMF FAU 1×8·127 µm → 0.2 mm 공기 → 기판 옆면 Lens → 유리 1.0 mm → 0.15 mm → SSC 3 µm, 기판 1.0 mm | Computed, 근접 Lens 직결. 기판 옆면 Lens Ø 104 µm + 독립 Lens Ø 78 µm, Field η 0.9975(수렴 변화 6e-5), 배열 점수 0.9975, 약 60 s |
+| S7-A50 | 같은 Case A, 50 µm pitch(16채널), FAU 간격 0.06 mm, SSC 간격 0.1 mm | Fail. 최고 Field η 0.10. Ø ≤ 45 µm Lens의 평행광 유지 거리 0.35 mm < Port 간 0.85 mm(환산). 유리 0.3 mm로 줄이면 0.59 |
+| S7-B | 유리 안 WG(8 µm, 가정) → 벽 앞 0.15 mm에서 끝남 → Cavity 벽 Lens → 0.4 mm → SSC 3 µm, Cavity 깊이 0.9 mm | Computed, 근접 Lens 직결 2개. Cavity 벽 Lens Ø 75 µm + 독립 Lens Ø 46 µm, Field η 0.998(수렴 변화 3e-5), Cavity·기판 안, 약 50 s |
+
+**Field 검산 수렴 기준**: 샘플 2배·창 1.25배에서 η 변화 ≤ 3e-3. 단일 Lens 예제는 1e-6 수준, 두 Lens 예제는 SSC 쪽 Lens 테두리 근처에서 1e-3 수준까지 움직였다.
+광선 검산의 1e-4보다 넓은 기준이므로, η가 채택 기준(0.95)이나 Gate(0.90)에서 3e-3 안이면 결과를 경계로 본다.
+
 ## P5(특허·설계 산출물)에서 추가한 검사
 
 `tests/test_p5_outputs.py`, `scripts/check_app.py`(T1 산출물 내려받기·보고서 열기), `scripts/build_scenarios.py --outputs`(CI 산출물 `results/p5-outputs`).

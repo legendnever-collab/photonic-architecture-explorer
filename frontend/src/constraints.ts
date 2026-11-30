@@ -1,5 +1,5 @@
 import { clone, type Store } from './state';
-import type { ArraySpec, BodyKind, BoxMm, Constraints, PortBodySpec, ToleranceKey, Vec3 } from './types';
+import type { ArraySpec, BodyKind, BoxMm, Constraints, LensDesignSpec, PortBodySpec, SubstrateSpec, ToleranceKey, Vec3 } from './types';
 import { el } from './util';
 
 /** Constraint card: they can only tighten the frozen guards (incidence ≤ 70°). */
@@ -122,6 +122,72 @@ export function constraintsCard(store: Store, rerender: () => void) {
     card.append(numberRow('array.pitch_um', 'Source pitch [µm]', arr.pitch_um, 1, (v) => setArray((a) => { a.pitch_um = v ?? 250; })));
     card.append(numberRow('array.target_pitch_um', 'Target pitch [µm] (비우면 같음)', arr.target_pitch_um ?? null, 1,
       (v) => setArray((a) => { if (v === null) delete a.target_pitch_um; else a.target_pitch_um = v; })));
+  }
+
+  // P7a: close lenses (lens size from the pitch or a maximum diameter) and the substrate they must stay inside
+  const ld = doc.lens_design ?? null;
+  const setLens = (mutate: (l: LensDesignSpec) => void) => {
+    const next = clone(doc);
+    const l: LensDesignSpec = { ...(next.lens_design ?? {}) };
+    mutate(l);
+    next.lens_design = l;
+    store.set({ doc: next });
+    rerender();
+  };
+  card.append(el('div', { class: 'subhead' }, '근접 Lens (P7a)'));
+  const lensToggle = el('input', { type: 'checkbox', 'data-key': 'lens_design.on' }) as HTMLInputElement;
+  lensToggle.checked = Boolean(ld);
+  lensToggle.addEventListener('change', () => {
+    const next = clone(doc);
+    if (lensToggle.checked) next.lens_design = { max_diameter_um: null };
+    else delete next.lens_design;
+    store.set({ doc: next });
+    rerender();
+  });
+  card.append(el('label', { class: 'check', title: '두 Port가 한 축 위에 있을 때, Port 끝면 가까이 두는 소형 Lens(기판 면 Lens·독립 Lens·끝면 접합 Lens)를 설계합니다. 배열 pitch가 있으면 Lens 지름은 0.9 × pitch 이하입니다' },
+    lensToggle, ' Lens 크기 제한'));
+  if (ld) {
+    card.append(numberRow('lens_design.max_diameter_um', 'Lens 최대 지름 [µm] (비우면 pitch로)', ld.max_diameter_um ?? null, 1,
+      (v) => setLens((l) => { l.max_diameter_um = v; })));
+    card.append(numberRow('lens_design.max_thickness_um', 'Lens 최대 두께 [µm]', ld.max_thickness_um ?? 1000, 1,
+      (v) => setLens((l) => { l.max_thickness_um = v; })));
+    card.append(numberRow('lens_design.aperture_margin', 'Aperture 여유 (× 2.63 w, 1.0–2.0)', ld.aperture_margin ?? 1.15, 0.05,
+      (v) => setLens((l) => { l.aperture_margin = v ?? 1.15; })));
+    const forms: [NonNullable<LensDesignSpec['forms']>[number], string][] = [['singlet', '독립 Lens'], ['surface', '기판 면 Lens'], ['bonded', '끝면 접합 Lens']];
+    const chosen = ld.forms ?? forms.map(([k]) => k);
+    for (const [key, label] of forms) {
+      const box = el('input', { type: 'checkbox', 'data-key': `lens_design.forms.${key}` }) as HTMLInputElement;
+      box.checked = chosen.includes(key);
+      box.addEventListener('change', () => setLens((l) => {
+        const now = new Set(l.forms ?? forms.map(([k]) => k));
+        if (box.checked) now.add(key); else now.delete(key);
+        l.forms = now.size ? [...now] : undefined;
+      }));
+      card.append(el('label', { class: 'check' }, box, ` ${label}`));
+    }
+  }
+  const sub = c.substrate ?? null;
+  const setSub = (mutate: (s: SubstrateSpec) => void) => edit((x) => {
+    const s: SubstrateSpec = { ...(x.substrate ?? { normal: [0, 0, 1], top_mm: 0.5, thickness_mm: 1.0 }) };
+    mutate(s);
+    x.substrate = s;
+  });
+  const subToggle = el('input', { type: 'checkbox', 'data-key': 'constraints.substrate.on' }) as HTMLInputElement;
+  subToggle.checked = Boolean(sub);
+  subToggle.addEventListener('change', () => edit((x) => {
+    if (subToggle.checked) x.substrate = { normal: [0, 0, 1], top_mm: 0.5, thickness_mm: 1.0 };
+    else delete x.substrate;
+  }));
+  card.append(el('label', { class: 'check', title: 'Lens 몸체(배열의 모든 채널)가 기판 상면과 하면 사이, Cavity가 있으면 그 안에 있어야 합니다' },
+    subToggle, ' 기판 두께(1T) 안에 Lens'));
+  if (sub) {
+    card.append(numberRow('constraints.substrate.top_mm', '기판 상면 높이 Z [mm]', sub.top_mm, 0.01, (v) => setSub((s) => { s.top_mm = v ?? 0; })));
+    card.append(numberRow('constraints.substrate.thickness_mm', '기판 두께 [mm]', sub.thickness_mm, 0.01, (v) => setSub((s) => { s.thickness_mm = v ?? 1.0; })));
+    const cavToggle = el('input', { type: 'checkbox', 'data-key': 'constraints.substrate.cavity_on' }) as HTMLInputElement;
+    cavToggle.checked = Boolean(sub.cavity_mm);
+    cavToggle.addEventListener('change', () => setSub((s) => { s.cavity_mm = cavToggle.checked ? defaultEnvelope(store) : null; }));
+    card.append(el('label', { class: 'check' }, cavToggle, ' Cavity(이 박스 안에 Lens)'));
+    if (sub.cavity_mm) card.append(boxEditor('constraints.substrate.cavity', sub.cavity_mm, (box) => setSub((s) => { s.cavity_mm = box; })));
   }
 
   const envToggle = el('input', { type: 'checkbox', 'data-key': 'constraints.envelope_on' }) as HTMLInputElement;

@@ -3,6 +3,25 @@
 새 항목을 위에 추가한다. 항목당 10줄 이내: 새로 가능해진 설계 판단, 주요 기술 선택, 남은 한계.
 2026-11-24 이전의 Milestone 기록(M1~M7-R28)은 [history/](history/)에 있다.
 
+## 2026-12-01 · P7a 근접 Lens·1T 기판 (`phase/p7a-close-lens`)
+
+- **범위**(사용자 승인 11/30, [개발 계획](https://claude.ai/artifact/EW8sewDYyLedRAbKsccwtN)): 기판은 1.1T → thinning 후 약 1.0T. Case A(FAU가 기판 옆면에 붙고 Lens가 그 면 안), Case B(기판 waveguide → Cavity 안 광학계 → PIC).
+  FAU pitch 50·127·250 µm(여러 층 가능), SSC 3 µm 기본·7 µm 이상 가능. 제조 방식 6종은 P7b, 2D 배열은 P8, 검증은 공개 문헌.
+- **근접장 검산(`wave.py`)**: 기존 비근축 검산은 Port 점에서 나온 광선으로 각스펙트럼을 옮겨, Lens가 Port의 원거리 영역(10 z_R)에 있어야 한다. 근접 Lens는 2~6 z_R이라
+  회전 대칭 Field(Order-0 QDHT 각스펙트럼, 비근축 정확)로 바꿨다. 곡면은 얇은 Slab(≲ 30 µm) 안에서만 국소 위상 기울기 광선으로 건넌다. 2D WPM은 급한 고굴절률 면에서 에너지가 1~2 % 늘어 버렸다.
+- **발견**: 광선 검산은 Lens 사이 평행광의 회절(두 Waist가 떨어진 경우)을 보지 못한다. SSC Lens 쌍 1 mm에서 광선 0.9998, Field·근축 0.89. 그래서 직결 Lens 쌍(P4c)도 원형 Mode면 Field 검산으로 채택한다(T1 결과 불변).
+- **설계**: Lens 형태 3가지(독립 Lens = P4 Aplanatic, 기판 면 Lens = 단일 원뿔면 κ = −(n₁/n₂)², 끝면 접합 Lens). 지름은 0.9 × pitch(또는 입력) 이하, 여유는 고정 × 1.6 대신 × 1.15(최소 1.0) × 2.63 w.
+  쌍은 근축 Overlap(매질 포함 ABCD)로 고른 뒤 Field 검산으로 Power·위치를 다듬는다. 채택: Field 수렴(3e-3), η ≥ 0.95, 몸체·기판·Cavity 통과.
+- **측정**: S7-A(127 µm, Case A) Field η 0.9975(근축 0.995): 기판 옆면 Lens Ø 104 µm(f 183 µm) + SSC 앞 독립 Lens Ø 78 µm(용융 실리카, SSC에서 45 µm), 8채널 동일, 기판 상·하면 여유 448 µm. S7-B(Case B) Field η 0.998: Cavity 벽 Lens Ø 75 µm + 독립 Lens Ø 46 µm(SSC에서 26 µm), Lens 모두 Cavity 안. S7-A50(50 µm) Fail — Ø ≤ 45 µm면 평행광이 0.35 mm(환산)만 유지되는데 Port 간 0.85 mm.
+  단일 원뿔면은 SSC 3 µm급 발산(유리 안 0.19 rad)에서 η 0.72에 그친다(진폭 분포 왜곡) → SSC 쪽은 양면 비구면 독립 Lens가 필요하다.
+- **안 한 것**: 타원 Mode의 Field 검산(P7b), 제조 프로파일 6종(P7b), 2D 배열·배열 공차(P8), Fresnel·코팅(P9). Field 검산 수렴 기준은 3e-3으로, 광선 검산(1e-4)보다 넓다.
+
+## 2026-11-30 · 남은 개발 정리와 일정 (사용자 결정)
+
+- 1T = 기판 두께(1.1T, thinning 후 약 1.0T). FAU pitch 50·127·250 µm, 1D와 여러 층(48채널 = 1×48, 2×24, 6×8). SSC 3 µm 기본, 7 µm 이상 가능.
+  제조 방식: 유리 MLA, 폴리머(3D 프린트·NIL), Fiber 끝 Lens·GRIN, Si Lens, Glass molding, Glass injection molding. 검증은 공개 문헌.
+- 일정: P7a 12/1~12/11, P7b 12/14~12/24(v0.8.0), P8 2D 배열 12/28~1/8, P9 손실 1/11~1/20(v0.9.0), P10 1/21~2/3, P11 2/4~2/19(v1.0.0, 2027-02-19). 1주 지연 시 2/26.
+
 ## 2026-11-30 · P6a 다채널 배열 (`phase/p6a-array`)
 
 - **순서**(사용자 승인 "바로 다음 개발"): P4d 다음으로 제안한 P6a. Field Import는 P6b로 나눴다.
