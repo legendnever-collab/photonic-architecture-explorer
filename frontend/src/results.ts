@@ -281,6 +281,7 @@ export class ResultsPanel {
       el('div', { class: 'muted' }, `비근축 η ${fmt(c.metrics.nonparaxial_overlap ?? null, 4)} (${c.review_status}) · 격자 변화 ${(c.nonparaxial_check?.grid_change ?? 0).toExponential(1)} · `
         + `Aperture 밖 Power ${(c.nonparaxial_check?.clipped_power_fraction ?? 0).toExponential(1)} · 등가 Port 사이 근축 η ${fmt(c.metrics.normalized_mode_overlap, 4)}`),
       el('div', { class: 'muted' }, `맞춤 과정: ${history}`),
+      ...(c.close_lens ? [this.closeLens(c)] : []),
       ...(poseTable ? [poseTable, el('div', { class: 'muted' }, `비근축 정렬 연구(격자 ${pose!.grid}², 한 번에 하나씩, 다른 소자는 다시 맞추지 않음): `
         + `반사면 하나를 ±5 µm·±1 mrad 움직일 때 최악 ${fmt(pose!.reflectors_worst_loss_db, 2)} dB. 1 dB 허용치는 계산한 손실로 2차 추정 후 한 번 더 계산해 보정한 값입니다.`)] : []),
       el('div', { class: 'muted' }, '방향 잔차와 사인 조건 오차는 Port 1/e² 각의 1.5배(통과 sin 이내)까지 자오면 광선으로 확인한 값입니다. '
@@ -359,7 +360,6 @@ export class ResultsPanel {
           : `비근축 Scalar 검산 η ${fmt(c.nonparaxial_check.normalized_mode_overlap ?? null, 4)} (근축 η ${fmt(c.metrics.normalized_mode_overlap, 4)}) · `
             + `격자 변화 ${(c.nonparaxial_check.grid_change ?? 0).toExponential(1)} · Aperture 밖 Power ${(c.nonparaxial_check.clipped_power_fraction ?? 0).toExponential(1)} · `
             + '각스펙트럼 + 실제 곡면 광선, 모서리 회절·편광·Fresnel 계수 제외')] : []),
-      ...(c.close_lens ? [this.closeLens(c)] : []),
       ...(c.freeform?.reflectors ? [this.freeform(c)] : []),
       ...(tensor && c.ray_transfer_check ? [el('div', { class: 'muted', 'data-model': 'qtensor' },
         `q-tensor 모델(평면 밖 경로): 반사면 곡률 축은 각 반사면의 주곡률 방향입니다(3D에서 확인). Ray-transfer 검산 상대차 `
