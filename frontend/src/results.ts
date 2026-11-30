@@ -187,8 +187,10 @@ export class ResultsPanel {
       card.append(el('div', { class: 'subhead' }, `${a.candidate_id} 채널별 (공유 광학)`),
         el('table', { class: 'grid-table' }, el('thead', {}, chHead), el('tbody', {}, ...chRows)));
       const xt = a.shared.crosstalk.map((x) => `${x.from}→${x.to}: ${x.db == null ? '—' : fmt(x.db, 1) + ' dB'}`).join(', ');
-      card.append(el('div', { class: 'muted' }, `공유 광학: 결상 배율 ${fmt(a.shared.magnification, 3)}${a.shared.image_inverted ? '(뒤집힘)' : ''}, `
-        + `Target pitch가 ${fmt(a.shared.implied_target_pitch_um, 1)} µm면 결상 위치와 맞음. 인접 채널 Crosstalk ${xt || '—'}.`));
+      card.append(el('div', { class: 'muted' }, a.shared.magnification == null
+        ? '공유 광학: 축 밖 채널의 광선이 넓힌 소자(가운데 채널용 비구면 Lens 등)를 통과하지 못해 계산되지 않습니다. 이 후보는 공유 광학으로 쓸 수 없습니다.'
+        : `공유 광학: 결상 배율 ${fmt(a.shared.magnification, 3)}${a.shared.image_inverted ? '(뒤집힘)' : ''}, `
+          + `Target pitch가 ${fmt(a.shared.implied_target_pitch_um, 1)} µm면 결상 위치와 맞음. 인접 채널 Crosstalk ${xt || '—'}.`));
     }
     if (a.per_channel) {
       const p = a.per_channel;
