@@ -160,7 +160,7 @@ class CloseLensDesign(unittest.TestCase):
                 'constraints': {'substrate': {'normal': [0, 0, 1], 'top_mm': 0.5, 'thickness_mm': 1.0,
                                               'cavity_mm': {'min': [0, -1, -1], 'max': [1, 1, 0.5]}}}}
         self.assertEqual(validate_document(good), [])
-        bad = {**base, 'lens_design': {'forms': ['grin'], 'aperture_margin': 0.5},
+        bad = {**base, 'lens_design': {'forms': ['prism'], 'aperture_margin': 0.5},
                'constraints': {'substrate': {'top_mm': 0.5, 'thickness_mm': -1}}}
         paths = {i['path'] for i in validate_document(bad)}
         self.assertTrue({'lens_design.forms', 'lens_design.aperture_margin', 'constraints.substrate.thickness_mm'} <= paths)

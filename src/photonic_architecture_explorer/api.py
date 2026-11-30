@@ -608,8 +608,18 @@ def design(document):
         'uncomputed': UNCOMPUTED,
         'engine_report': {**report, 'search': {k: v for k, v in search.items() if k != 'map'}},
         'array': array_review,
+        'fabrication': fabrication_review(extra),
     }
     return _strip_private(result)
+
+
+def fabrication_review(extra):
+    """P7b: manufacturing-profile comparison of the close-lens Family (None when it was not asked for)."""
+    from . import fabrication
+    close = next((f for f in extra if f['key'] == 'close_lens'), None)
+    if not close or not close.get('fabrication'):
+        return None
+    return {'profiles': fabrication.table(), 'comparison': close['fabrication']}
 
 
 def close_lens_array(spec, candidate):

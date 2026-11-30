@@ -398,6 +398,7 @@ def main():
         check(page.locator('[data-close-lens]').count() == 2 and page.locator('[data-wave-check="Computed"]').count() == 1,
               'S7-A close-lens detail rows and field check', failures)
         check(page.locator('[data-card="array"]').count() == 1, 'S7-A array card', failures)
+        check(page.locator('[data-card="fabrication"] tr[data-fab-row]').count() == 7, 'S7-A fabrication card rows', failures)
         page.screenshot(path=str(out / 'p7a_S7A_close_lens.png'))
         load_scenario(page, 'T6')
         status = design(page, 900)  # three reflectors + Lens fits: ≈ 2 min locally, slower on CI runners

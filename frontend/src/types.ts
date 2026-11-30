@@ -53,7 +53,17 @@ export interface SubstrateSpec { normal?: Vec3; top_mm: number; thickness_mm: nu
 
 /** P7a close-lens limits. */
 export interface LensDesignSpec { max_diameter_um?: number | null; max_thickness_um?: number | null; aperture_margin?: number;
-  fill?: number; forms?: ('singlet' | 'surface' | 'bonded')[] }
+  fill?: number; forms?: ('singlet' | 'surface' | 'bonded' | 'grin')[]; fabrication?: 'all' | string[] }
+
+/** P7b manufacturing-profile comparison. */
+export interface FabricationSide { status: string; eta: number | null; form?: string; diameter_um?: number; partner?: string;
+  candidate_id?: string; reason?: string | null }
+export interface FabricationRow { profile: string; label: string; category: string; material: string; forms: string[];
+  source: FabricationSide; target: FabricationSide }
+export interface FabricationLimit { value: number; provenance: string; source: string }
+export interface FabricationProfile { key: string; label: string; category: string; forms: string[]; material: string;
+  material_source?: string; material_provenance: string; limits: Record<string, FabricationLimit>; notes: string }
+export interface FabricationReview { profiles: FabricationProfile[]; comparison: FabricationRow[] }
 
 export interface DesignDocument {
   schema: 'pae.design/1';
@@ -74,7 +84,8 @@ export interface DesignDocument {
 /** P6a multi-channel array (centre channel = the designed candidate). */
 export interface WaveCheck { status: string; normalized_mode_overlap?: number; convergence_change?: number; convergence_limit?: number;
   clipped_power_fraction?: number; folded_power_fraction?: number; samples?: number; method?: string; omits?: string }
-export interface CloseLensSide { form: 'singlet' | 'surface' | 'bonded'; clear_radius_um: number; focal_length_um: number;
+export interface CloseLensSide { form: 'singlet' | 'singlet1' | 'singlet2' | 'surface' | 'bonded' | 'grin'; clear_radius_um: number;
+  focal_length_um: number; profile?: string | null; profile_label?: string | null;
   material?: string | null; material_index?: number | null; port_distance_um?: number; thickness_um?: number; rim_sag_um?: number }
 export interface CloseLensInfo { forms: string[]; labels: string[]; source: CloseLensSide; target: CloseLensSide;
   substrate_margins_um?: Record<string, number> | null }
@@ -310,6 +321,7 @@ export interface Result {
   nonparaxial_study?: NonparaxialStudy | null;
   families?: FamilyRow[];
   array?: ArrayReview | null;
+  fabrication?: FabricationReview | null;
   lens_review?: { status: string; candidates: Candidate[]; fail_reasons?: string[]; meaning?: string;
     accept_rule?: { min_nonparaxial_overlap: number } } | null;
   search?: {

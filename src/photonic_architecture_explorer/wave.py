@@ -81,6 +81,34 @@ class Plane:
 
 
 @dataclass
+class Grin:
+    """Graded-index segment from z to z + length: n(r) = n0·√(1 − (g r)²) inside the core radius, n_clad outside.
+    Crossed by symmetric split steps (angular spectrum in n0, phase screen −k₀(n(r) − n0)·dz)."""
+    z: float
+    length: float
+    n0: float
+    g: float
+    core_radius: float
+    n_clad: float
+    label: str = 'GRIN'
+
+    @property
+    def n_before(self):
+        return self.n0
+
+    @property
+    def n_after(self):
+        return self.n0
+
+    def index(self, r):
+        inside = np.clip(1 - (self.g * r) ** 2, 0, None)
+        return np.where(r <= self.core_radius, self.n0 * np.sqrt(inside), self.n_clad)
+
+
+GRIN_STEP_M = 2.0e-6
+
+
+@dataclass
 class Stack:
     """Everything between the Source Port (z = 0) and the Target Port (z = length)."""
     length: float
@@ -240,18 +268,34 @@ def _smooth_map(ra, rb, weight, sigma):
 
 def run(stack, grid, E, wavelength):
     """Carry the field from z = 0 to z = stack.length. Returns (field, clipped power, folded power fraction)."""
-    items = sorted(stack.elements, key=lambda e: e.z if isinstance(e, Plane) else e.sag_range()[0])
+    items = sorted(stack.elements, key=lambda e: e.z if isinstance(e, (Plane, Grin)) else e.sag_range()[0])
     z, n = 0.0, stack.n_source
     clipped, folded = 0.0, 0.0
     for e in items:
-        if isinstance(e, Plane):
+        if isinstance(e, Grin):
+            if abs(n - e.n0) > 1e-9:
+                raise DomainError('medium before a GRIN segment does not match the stack')
             E = grid.propagate(E, e.z - z, n, wavelength)
-            z, n = e.z, e.n_after
+            steps = max(1, int(math.ceil(e.length / GRIN_STEP_M)))
+            dz = e.length / steps
+            screen = np.exp(-1j * 2 * np.pi / wavelength * (e.index(grid.r) - e.n0) * dz)
+            E = grid.propagate(E, dz / 2, e.n0, wavelength)
+            for i in range(steps):
+                E = E * screen
+                E = grid.propagate(E, dz if i < steps - 1 else dz / 2, e.n0, wavelength)
+            z, n = e.z + e.length, e.n0
+            continue
+        if isinstance(e, Plane):
+            if e.z < z - 2 * SLAB_MARGIN - 1e-12:
+                raise DomainError('a planar interface lies inside a lens surface slab')
+            E = grid.propagate(E, max(e.z - z, 0.0), n, wavelength)   # a lens layer's face at its slab edge
+            z, n = max(e.z, z), e.n_after
             continue
         lo, hi = e.sag_range()
         z_a, z_b = lo - SLAB_MARGIN, hi + SLAB_MARGIN
-        if z_a < z - 1e-12:
+        if z_a < z - 2 * SLAB_MARGIN - 1e-12:
             raise DomainError('lens surfaces overlap along the axis')
+        z_a = max(z_a, z)
         if abs(n - e.n_before) > 1e-9:
             raise DomainError('medium before a lens surface does not match the stack')
         E = grid.propagate(E, z_a - z, n, wavelength)
