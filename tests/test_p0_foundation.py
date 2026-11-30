@@ -148,6 +148,10 @@ class ScenarioTest(unittest.TestCase):
                 self.assertIn(expect.get('reason_contains', ''), result['reason'] or '')
                 if 'family' in expect:
                     self.assertEqual(result['family'], expect['family'])
+                if 'array_min_score' in expect:  # P6a array fixtures
+                    self.assertGreaterEqual(result['array']['score'], expect['array_min_score'])
+                if 'array_max_score' in expect:
+                    self.assertLess(result['array']['score'], expect['array_max_score'])
                 self.assertIn('phase', expect['target'])
 
     def test_fixtures_match_their_generator(self):

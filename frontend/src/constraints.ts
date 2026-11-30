@@ -1,5 +1,5 @@
 import { clone, type Store } from './state';
-import type { BodyKind, BoxMm, Constraints, PortBodySpec, ToleranceKey, Vec3 } from './types';
+import type { ArraySpec, BodyKind, BoxMm, Constraints, PortBodySpec, ToleranceKey, Vec3 } from './types';
 import { el } from './util';
 
 /** Constraint card: they can only tighten the frozen guards (incidence ≤ 70°). */
@@ -93,6 +93,35 @@ export function constraintsCard(store: Store, rerender: () => void) {
   card.append(el('div', { class: 'subhead' }, '정렬 공차 (P4b, 가정값)'));
   for (const [key, label, fallback] of tolRows) {
     card.append(numberRow(`tolerances.${key}`, label, tol[key] ?? fallback, key.endsWith('mrad') ? 0.01 : 0.1, (v) => setTol(key, v)));
+  }
+
+  // P6a: multi-channel array around the designed (centre) channel
+  const arr = doc.array ?? null;
+  const setArray = (mutate: (a: ArraySpec) => void) => {
+    const next = clone(doc);
+    const a: ArraySpec = { ...(next.array ?? { channels: 4, pitch_um: 250 }) };
+    mutate(a);
+    next.array = a;
+    store.set({ doc: next });
+    rerender();
+  };
+  card.append(el('div', { class: 'subhead' }, '다채널 배열 (P6a)'));
+  const arrayToggle = el('input', { type: 'checkbox', 'data-key': 'array.on' }) as HTMLInputElement;
+  arrayToggle.checked = Boolean(arr);
+  arrayToggle.addEventListener('change', () => {
+    const next = clone(doc);
+    next.array = arrayToggle.checked ? { channels: 4, pitch_um: 250 } : null;
+    if (!arrayToggle.checked) delete next.array;
+    store.set({ doc: next });
+    rerender();
+  });
+  card.append(el('label', { class: 'check', title: '설계한 후보를 가운데 채널로 보고, 채널을 Source Sagittal 축 방향으로 pitch만큼 늘어놓아 공유 광학·채널별 광학을 평가합니다' },
+    arrayToggle, ' 배열로 평가'));
+  if (arr) {
+    card.append(numberRow('array.channels', '채널 수', arr.channels, 1, (v) => setArray((a) => { a.channels = Math.round(v ?? 4); })));
+    card.append(numberRow('array.pitch_um', 'Source pitch [µm]', arr.pitch_um, 1, (v) => setArray((a) => { a.pitch_um = v ?? 250; })));
+    card.append(numberRow('array.target_pitch_um', 'Target pitch [µm] (비우면 같음)', arr.target_pitch_um ?? null, 1,
+      (v) => setArray((a) => { if (v === null) delete a.target_pitch_um; else a.target_pitch_um = v; })));
   }
 
   const envToggle = el('input', { type: 'checkbox', 'data-key': 'constraints.envelope_on' }) as HTMLInputElement;

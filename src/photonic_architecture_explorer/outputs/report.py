@@ -162,6 +162,30 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
             numeric=(3,)))
         h.append(f'<p class="meta">모델: {escape(a.get("model", ""))}</p>')
 
+    arr = result.get('array')
+    if arr and arr.get('status') == 'Computed':  # P6a
+        better = {'shared': '공유 광학(지정 Target 배열)', 'shared_matched': '공유 광학(Target을 결상 위치에)',
+                  'per_channel': '채널별 광학(소자 배열)'}
+        h.append(f'<h2>4b. 다채널 배열 — {arr["channels"]}채널, pitch {arr["pitch_um"]:g} µm</h2>')
+        h.append(f'<p>추천 후보 {escape(str(arr.get("recommended_candidate_id")))}: 최악 채널 η {_n(arr.get("score"))}, '
+                 f'{escape(better.get(arr.get("better"), str(arr.get("better"))))}.</p>')
+        h.append(_table(['후보', '가운데 η', '공유 최악 η', '공유(결상 위치) 최악 η', '배율', '주광선 최대 각 [mrad]',
+                         '채널별 η(pitch로 자름)', '소자 최대 폭 [µm]'],
+                        [[r['candidate_id'], _n(r.get('centre_eta')), _n(r.get('shared_worst_eta')),
+                          _n(r.get('shared_matched_worst_eta')), _n(r.get('magnification'), 3), _n(r.get('max_chief_angle_mrad'), 1),
+                          _n(r.get('per_channel_eta')), _n(r.get('widest_element_um'), 0)] for r in arr.get('candidates', [])],
+                        numeric=(1, 2, 3, 4, 5, 6, 7)))
+        sh = arr.get('shared') or {}
+        h.append(_table(['채널', '위치 [µm]', 'Target 채널', 'η(공유)', '결상 위치 [µm]', '주광선 각 [mrad]', 'η(결상 위치)'],
+                        [[c['channel'], _n(c['offset_um'], 1), c['target_channel'], _n(c['eta_total']), _n(c.get('landing_um'), 1),
+                          _n(c.get('chief_angle_mrad'), 2), _n(c['eta_matched'])] for c in sh.get('channels', [])],
+                        numeric=(1, 3, 4, 5, 6)))
+        per = arr.get('per_channel') or {}
+        if per.get('valid'):
+            h.append(f'<p>채널별 광학: 가장 넓은 소자 {_n(per.get("widest_element_um"), 0)} µm, pitch로 자른 η {_n(per.get("eta"))}, '
+                     f'잘림 손실 {_n(per.get("clip_loss_db"), 2)} dB.</p>')
+        h.append(f'<p class="meta">{escape(arr.get("meaning", ""))}</p>')
+
     h.append('<h2>5. 도면</h2>')
     for name, svg in figures:
         h.append(f'<div class="fig">{svg}</div>')

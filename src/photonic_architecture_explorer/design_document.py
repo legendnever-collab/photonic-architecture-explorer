@@ -101,6 +101,39 @@ def validate_document(document):
     issues += validate_block(document, ports)
     issues += validate_families(document.get('families'))
     issues += validate_tolerances(document.get('tolerances'))
+    issues += validate_array(document.get('array'))
+    return issues
+
+
+ARRAY_KEYS = {'channels', 'pitch_um', 'target_pitch_um', 'source_axis', 'target_axis'}
+
+
+def validate_array(array):
+    """Optional P6a array: N channels at a pitch along each Port's array axis (default: the Source sagittal axis)."""
+    if array is None:
+        return []
+    if not isinstance(array, dict):
+        return [{'path': 'array', 'message': 'object가 필요합니다'}]
+    issues = []
+    unknown = set(array) - ARRAY_KEYS
+    if unknown:
+        issues.append({'path': 'array', 'message': f'알 수 없는 항목: {", ".join(sorted(unknown))}'})
+    n = array.get('channels')
+    if not isinstance(n, int) or isinstance(n, bool) or not 2 <= n <= 32:
+        issues.append({'path': 'array.channels', 'message': '2 이상 32 이하의 정수가 필요합니다'})
+    for key in ('pitch_um', 'target_pitch_um'):
+        value = array.get(key)
+        if key == 'target_pitch_um' and value is None:
+            continue
+        if not _finite(value) or not 5 <= value <= 5000:
+            issues.append({'path': f'array.{key}', 'message': '5 이상 5000 이하의 수가 필요합니다 [µm]'})
+    for key in ('source_axis', 'target_axis'):
+        value = array.get(key)
+        if value is None:
+            continue
+        if not (isinstance(value, list) and len(value) == 3 and all(_finite(v) for v in value)) or \
+                sum(v * v for v in value) < 1e-12:
+            issues.append({'path': f'array.{key}', 'message': '0이 아닌 3차원 벡터가 필요합니다'})
     return issues
 
 

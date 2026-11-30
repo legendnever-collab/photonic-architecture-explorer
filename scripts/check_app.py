@@ -366,6 +366,15 @@ def main():
         check(status == 'Computed' and page.locator('[data-family-row="direct_free"][data-selected="true"]').count() == 1,
               f'T2 direct free space: {status}', failures)
         page.screenshot(path=str(out / 'p4c_T2_direct_free.png'))
+        # P6a: the S3 relay as a 4-channel array at 250 µm
+        load_scenario(page, 'S6')
+        check(page.locator('[data-key="array.channels"]').count() == 1, 'array inputs missing', failures)
+        status = design(page, 600)
+        summary['S6_status'] = status
+        check(page.locator('[data-card="array"]').count() == 1, 'array card missing', failures)
+        check(page.locator('[data-array-channel]').count() == 4, 'array channel rows', failures)
+        check(page.locator('[data-array-candidate].selected').count() == 1, 'array recommendation row', failures)
+        page.locator('[data-card="array"]').screenshot(path=str(out / 'p6a_S6_array.png'))
         # P4d: elliptical → round, collinear: lens pair + cylindrical telescope
         load_scenario(page, 'T7')
         status = design(page, 900)

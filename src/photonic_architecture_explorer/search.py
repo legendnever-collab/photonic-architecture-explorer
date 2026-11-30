@@ -69,6 +69,8 @@ OBJECTIVES = {
     'robust_alignment': ('worst_pose_mismatch_db', 'min', '정렬 공차'),
     'best_nonparaxial': ('nonparaxial_overlap_screen', 'max', '비근축 Overlap 최대'),
     'pareto_alternative': (None, None, 'Pareto 대안'),
+    'telecentric_s': ('telecentric_s_per_m', 'min', '배열: Sagittal 텔레센트릭'),
+    'telecentric_t': ('telecentric_t_per_m', 'min', '배열: Tangential 텔레센트릭'),
 }
 INCIDENCE_MARGIN_DEG = 1.0  # room for the ±5 µm / ±1 mrad pose study to stay inside the 70° guard
 CLEARANCE_TAIL_FACTOR = math.sqrt(math.log(1e6) / 2)  # radius outside which a Gaussian carries < 1e-6 of its power (per axis)
@@ -400,6 +402,12 @@ def prescreen(ports, constraints, a, c, geometry):
     return None
 
 
+def afocal_error(powers, b):
+    """|C| of mirror → b → mirror (translations do not change C): C = −(P₁ + P₂) + b·P₁·P₂."""
+    p1, p2 = powers
+    return abs(-(p1 + p2) + b * p1 * p2)
+
+
 def evaluate_point(ports, constraints, a, c, lam_n, *, branch=None, kappas=None):
     """Screen one (a, c): exact branches (or given curvatures) through guards and constraints."""
     try:
@@ -443,6 +451,9 @@ def evaluate_point(ports, constraints, a, c, lam_n, *, branch=None, kappas=None)
             'incidence_deg': [math.degrees(math.acos(min(1.0, x))) for x in cosines],
             'normalized_mode_overlap': math.exp(min(0.0, log_eta)),
             'a_m': a, 'b_m': lengths[1], 'c_m': c,
+            # P6a: |C| of the relay ray matrix per axis (0 = afocal: off-axis array channels leave parallel)
+            'telecentric_t_per_m': afocal_error([2 * k / x for k, x in zip(kt, cosines)], lengths[1]),
+            'telecentric_s_per_m': afocal_error([2 * k * x for k, x in zip(ks, cosines)], lengths[1]),
         }
         point = Point(a, c, 'ok', '', key, metrics, (vertices, normals, lengths, (tuple(zip(kt, ks)))))
         if slope > MAX_FOOTPRINT_SLOPE:
@@ -586,7 +597,8 @@ def pareto(points, keys):
     return front
 
 
-def design_continuous(document, constraints=Constraints(), *, include_map=True, nonparaxial_checks=True, grid_points=None):
+def design_continuous(document, constraints=Constraints(), *, include_map=True, nonparaxial_checks=True, grid_points=None,
+                      extra_roles=()):
     """Two fixed Ports (M3A-1 document, optional package) in; verified concepts out."""
     started = time.perf_counter()
     result = {'schema': 'P2-design-result-1', 'status': 'Uncomputed', 'input_snapshot': None,
@@ -676,7 +688,7 @@ def design_continuous(document, constraints=Constraints(), *, include_map=True, 
                 result['search']['closest_exact'] = {'a_m': closest.a, 'c_m': closest.c, 'reason': closest.reason,
                                                      'max_footprint_slope': closest.metrics['max_footprint_slope'],
                                                      'limit': MAX_FOOTPRINT_SLOPE}
-        plan, front = select(ports, constraints, lam_n, pool, family, evaluator=evaluator)
+        plan, front = select(ports, constraints, lam_n, pool, family, evaluator=evaluator, extra_roles=extra_roles)
         if pool and nonparaxial_checks:  # P3: rank the feasible set by the non-paraxial scalar overlap as one more objective
             from . import nonparaxial
             ranked = nonparaxial.screen(ports, pool)
@@ -755,8 +767,10 @@ ROLES = {'exact': ('short_path', 'model_margin', 'small_beam', 'gentle_curvature
          'near_match': ('best_overlap', 'short_path', 'small_beam', 'gentle_curvature')}
 
 
-def select(ports, constraints, lam_n, pool, family, tries=6, evaluator=None):
-    """Per objective, a short ranked list of Pareto points (refined first choice, then runners-up)."""
+def select(ports, constraints, lam_n, pool, family, tries=6, evaluator=None, extra_roles=()):
+    """Per objective, a short ranked list of Pareto points (refined first choice, then runners-up).
+
+    `extra_roles` (P6a: array telecentricity) rank the whole feasible set, not only the Pareto front."""
     if not pool:
         return [], []
     keys = ['total_path_m', 'max_footprint_slope', 'max_footprint_radius_m', 'max_abs_curvature_per_m']
@@ -770,9 +784,12 @@ def select(ports, constraints, lam_n, pool, family, tries=6, evaluator=None):
         good = pool
     front = pareto(good, keys) if family == 'exact' else good
     plan = []
-    for role in ROLES[family]:
+    for role in (*ROLES[family], *extra_roles):
         metric = 'mismatch' if role == 'best_overlap' else OBJECTIVES[role][0]
-        ranked = sorted(front, key=lambda p: (p.metrics[metric], p.metrics['total_path_m']))[:tries]
+        if role in extra_roles and not all(metric in p.metrics for p in good):
+            continue  # e.g. the q-tensor model has no per-axis ray matrix
+        ranked = sorted(front if role not in extra_roles else good,
+                        key=lambda p: (p.metrics[metric], p.metrics['total_path_m']))[:tries]
         if family == 'exact' and ranked:
             ranked[0] = refine(ports, constraints, lam_n, ranked[0], metric, evaluator or evaluate_point)
         plan.append((role, ranked))

@@ -133,6 +133,24 @@ Design Document를 받아 `pae.whatif/1`을 돌려준다. `whatif.rows[]`는 항
 `source_height`, `target_height`)별로 현재 값, 시도한 값과 결과, 후보가 처음 나온 값(`found_mm`), 후보 수와 Family를 담는다.
 한 번에 하나만 바꾸고 32 × 32 격자로 탐색하며, 충분 조건이지 최소값의 증명은 아니다. Glass가 없으면 `whatif`는 null이다.
 
+## 다채널 배열 `array` (P6a)
+
+| 항목 | 내용 |
+|---|---|
+| `channels` | 2~32 채널 |
+| `pitch_um` | Source 채널 간격 [µm], 5~5000 |
+| `target_pitch_um` | Target 채널 간격(생략하면 `pitch_um`) |
+| `source_axis`, `target_axis` | 배열 방향 3D 벡터(생략하면 Source Sagittal 축, Target은 Source와 같은 방향) |
+
+```json
+"array": {"channels": 8, "pitch_um": 127.0}
+```
+
+결과 `array`: `status`, `recommended_candidate_id`, `score`(추천 후보의 최악 채널 η), `better`(`shared` / `shared_matched` / `per_channel`),
+`candidates[]`(후보별 가운데 η, 공유 최악 η, 결상 위치 최악 η, 결상 배율, 주광선 최대 각, 채널 순서, 채널별 η, 소자 최대 폭),
+`shared.channels[]`(채널별 위치, Target 채널, η, 잘림, 결상 위치, 주광선 각, 결상 위치 η), `shared.crosstalk[]`, `per_channel`(소자 폭, 자른 η, 잘림 손실, 이웃으로 새는 빛).
+배열 문서에서는 두 반사면 탐색이 `telecentric_s`(또는 `telecentric_t`) 역할의 후보를 더 낸다.
+
 ## 설계 산출물 `POST /api/export` (P5)
 
 요청: `{"document": <pae.design/1>, "result": <pae.result/1>, "candidate_id": "<id>" (선택, 없으면 selected_candidate_id), "kinds": ["figures", "drawing", "report", "model"] (선택)}`.
