@@ -261,7 +261,7 @@ SSC 3 µm에서 78 µm·30 µm다(공기, 유리 안이면 n배). 이전 Lens Fa
 
 **광선 검산과의 관계.** 광선 검산(P3)은 Port 점에서 나온 각 방향을 광선 하나로 보내므로 (1) Lens가 Port의 원거리 영역(≫ z_R)에 있어야 하고 (2) Lens 사이 평행광의
 회절을 보지 못한다. SMF Lens 쌍 2 mm(두 Waist가 겹침)에서는 두 검산이 1e-4 안에서 같다. SSC Lens 쌍 1 mm는 두 Waist가 0.7 mm 떨어져(z_R ≈ 1 mm) 근축 0.89인데
-광선 검산은 0.9998이다. Field 검산은 0.89다. 그래서 원형 Mode의 직결 Lens 쌍은 P7a부터 Field 검산으로 채택한다.
+광선 검산은 0.9998이다. Field 검산은 0.86~0.91(Unconverged: 첫 Lens 테두리 회절 무늬가 둘째 Lens Slab 광선 사상을 흔듦)이다. 그래서 원형 Mode의 직결 Lens 쌍은 P7a부터 Field 검산으로 채택한다.
 
 **Lens 형태**(`closelens.py`). 각 Port에 하나씩 고르고, 쌍은 매질을 포함한 축소 ABCD(평면 계면, 두꺼운 Lens)로 근축 Overlap이 최대가 되게 Power·위치를 다듬은 뒤
 Field 검산으로 다시 다듬는다.
