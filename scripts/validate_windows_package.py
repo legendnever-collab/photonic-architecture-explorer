@@ -78,11 +78,16 @@ def main():
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(address, timeout=10) as response:
             assert 'assets/app.js' in response.read().decode('utf-8')
-        packaged = {}
+        packaged, light = {}, []
         for entry in scenario_index()['scenarios']:
             if not entry['file']:
                 continue
             document = scenario_document(entry['id'])
+            if (document.get('lens_design') or {}).get('fabrication'):
+                # P7b manufacturing study: minutes per scenario on windows-latest and the same engine code as the
+                # plain close-lens design (covered by the unit tests); the package comparison runs without it
+                document = {**document, 'lens_design': {k: v for k, v in document['lens_design'].items() if k != 'fabrication'}}
+                light.append(entry['id'])
             request = urllib.request.Request(address + 'api/design', data=json.dumps(document).encode('utf-8'),
                                              headers={'Content-Type': 'application/json'})
             # the packaged server and the checkout engine compute at the same time (P7b scenarios take minutes each)
@@ -96,6 +101,7 @@ def main():
             assert stable(remote['engine_report']) == stable(local['engine_report']), entry['id']
             packaged[entry['id']] = remote['status']
         evidence['packaged_http_scenarios'] = packaged
+        evidence['packaged_without_fabrication_study'] = light
         for channel in args.browser_channel:
             out = args.output_dir / f'browser-{channel}'
             check = subprocess.run([sys.executable, str(ROOT / 'scripts/check_app.py'), '--url', address,
