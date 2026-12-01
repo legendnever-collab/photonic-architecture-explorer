@@ -175,7 +175,8 @@ def _lens_part(lens, numeral, index):
     flat, curved = np.asarray(lens['flat_vertex_mm'], float), np.asarray(lens['curved_vertex_mm'], float)
     cylindrical = lens.get('kind') == 'cylindrical'
     kind_ko = {'cylindrical': 'Cylindrical, 한 축 굴절', 'surface': '기판 면에 형성한 비구면',
-               'bonded': 'Port 끝면 접합 비구면'}.get(lens.get('kind'), '비구면')
+               'bonded': 'Port 끝면 접합 비구면', 'aspheric_one_sided': '한 면 비구면(판 위)',
+               'grin': 'GRIN Fiber Lens(굴절률 분포)'}.get(lens.get('kind'), '비구면')
     return Part(numeral, lens['id'], 'lens', f'{ORDINAL_KO[index]} 렌즈 ({kind_ko})',
                 f'{ORDINAL_EN[index]} {"cylindrical " if cylindrical else ""}lens',
                 edges=sections, faces=sections[:2], anchor=(flat + curved) / 2,

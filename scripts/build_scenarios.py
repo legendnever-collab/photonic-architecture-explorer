@@ -79,17 +79,19 @@ def substrate_glass(point, normal, thickness):
             'thickness_mm': thickness, 'index_source': {'provenance': provenance, 'source': citation}}
 
 
-def case_a(scenario, title, pitch, channels, gap, glass, target_gap, description):
+def case_a(scenario, title, pitch, channels, gap, glass, target_gap, description, fabrication=None):
     """P7a Case A: an SMF FAU faces the side face of a 1.0 mm glass substrate; a PIC SSC sits behind the glass."""
     d = doc(scenario, title, 1310.0, port('smf28-ultra-1310', [0, 0, 0], X),
             port('synthetic-siph-ssc-3um', [gap + glass + target_gap, 0, 0], X), description)
     d['medium_block'] = substrate_glass([gap, 0.0, 0.0], [-1.0, 0.0, 0.0], glass)
     d['array'] = {'channels': channels, 'pitch_um': pitch}
     d['constraints'] = {'substrate': {'normal': Z, 'top_mm': 0.5, 'thickness_mm': 1.0}}
+    if fabrication:
+        d['lens_design'] = {'fabrication': fabrication}
     return d
 
 
-def case_b(scenario, title, depth=0.15, gap=0.4):
+def case_b(scenario, title, depth=0.15, gap=0.4, fabrication='all'):
     """P7a Case B: a guide inside the glass ends `depth` before a cavity wall; the PIC SSC sits in the cavity."""
     source = synthetic_port('Glass WG in the substrate (Synthetic, 8 µm)', [8.0, 8.0], [-depth, 0, 0], X,
                             note='Synthetic circular guide mode in fused silica (LDW/IOX class size, not a device)')
@@ -100,6 +102,8 @@ def case_b(scenario, title, depth=0.15, gap=0.4):
     d['medium_block'] = substrate_glass([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], None)
     d['constraints'] = {'substrate': {'normal': Z, 'top_mm': 0.3, 'thickness_mm': 1.0,
                                       'cavity_mm': {'min': [0.0, -0.5, -0.6], 'max': [gap + 0.001, 0.5, 0.3]}}}
+    if fabrication:
+        d['lens_design'] = {'fabrication': fabrication}
     return d
 
 
@@ -244,9 +248,10 @@ SCENARIOS = [
      case_a('S7-A', 'S7-A · Case A: SMF FAU 1×8 at 127 µm → lens on the 1T substrate side face → 1.0 mm glass → SSC 3 µm',
             pitch=127.0, channels=8, gap=0.2, glass=1.0, target_gap=0.15,
             description='FAU 0.2 mm in front of the substrate side face (spacer); 1.0 mm of fused silica to the cavity '
-                        'wall; PIC SSC 0.15 mm behind it. Substrate 1.0 mm thick, Port axis at mid-height.'),
+                        'wall; PIC SSC 0.15 mm behind it. Substrate 1.0 mm thick, Port axis at mid-height. '
+                        'P7b: all seven manufacturing profiles compared.', fabrication='all'),
      {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'array_min_score': 0.9,
-      'target': {'status': 'Computed', 'phase': 'P7a'}}),
+      'fabrication_profiles': 7, 'fabrication_min_computed': 4, 'target': {'status': 'Computed', 'phase': 'P7b'}}),
     ('S7-A50', 'S7-A50 · Case A, FAU 50 µm pitch (물리 한계 확인)', 'S7-A50.json',
      'The same Case A at a 50 µm pitch: is a lens array still possible through 1.0 mm of glass?',
      case_a('S7-A50', 'S7-A50 · Case A at a 50 µm FAU pitch: SMF → lens → 1.0 mm glass → SSC 3 µm',
@@ -256,7 +261,8 @@ SCENARIOS = [
     ('S7-B', 'S7-B · Case B: 기판 Glass WG → Cavity 벽 Lens → SSC 3 µm (Cavity 안)', 'S7-B.json',
      'In-substrate optics: a guide in the glass couples to a PIC SSC across a cavity, all powered optics inside the cavity (P7a)',
      case_b('S7-B', 'S7-B · Case B: glass WG (8 µm, synthetic) → lens on the cavity wall → SSC 3 µm inside the cavity'),
-     {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'target': {'status': 'Computed', 'phase': 'P7a'}}),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'fabrication_profiles': 7,
+      'fabrication_min_computed': 4, 'target': {'status': 'Computed', 'phase': 'P7b'}}),
 ]
 
 UNSUPPORTED = []

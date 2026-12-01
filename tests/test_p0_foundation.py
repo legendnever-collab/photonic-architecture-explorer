@@ -150,6 +150,14 @@ class ScenarioTest(unittest.TestCase):
                     self.assertEqual(result['family'], expect['family'])
                 if 'array_min_score' in expect:  # P6a array fixtures
                     self.assertGreaterEqual(result['array']['score'], expect['array_min_score'])
+                if 'fabrication_profiles' in expect:  # P7b: every profile has a row with a result or a reason
+                    rows = result['fabrication']['comparison']
+                    self.assertEqual(len(rows), expect['fabrication_profiles'])
+                    for row in rows:
+                        for side in ('source', 'target'):
+                            self.assertTrue(row[side]['eta'] is not None or row[side]['reason'])
+                    computed = {r['profile'] for r in rows if any(r[x]['status'] == 'Computed' for x in ('source', 'target'))}
+                    self.assertGreaterEqual(len(computed), expect.get('fabrication_min_computed', 0))
                 if 'array_max_score' in expect:
                     self.assertLess(result['array']['score'], expect['array_max_score'])
                 self.assertIn('phase', expect['target'])

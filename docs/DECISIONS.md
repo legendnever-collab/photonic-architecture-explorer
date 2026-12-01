@@ -3,6 +3,16 @@
 새 항목을 위에 추가한다. 항목당 10줄 이내: 새로 가능해진 설계 판단, 주요 기술 선택, 남은 한계.
 2026-11-24 이전의 Milestone 기록(M1~M7-R28)은 [history/](history/)에 있다.
 
+## 2026-12-01 · P7b Lens 형태·제조 방식 (`phase/p7b-fabrication`)
+
+- **가능해진 판단**: `lens_design.fabrication`을 켜면 같은 배치를 제조 방식 7종(사용자 6분류, 폴리머는 2PP 3D 프린트와 NIL로 나눔)의 재료·형태·제약으로 각각 설계하고,
+  방식마다 Source·Target 쪽 최고 근접장 η 또는 만들 수 없는 수치 사유를 표로 준다. 제약 값마다 공개 문헌 출처, 근거가 없는 값은 "가정"으로 표시.
+- **새 형태**: GRIN Fiber Lens(IEC A1b, 축 방향 2 µm 분할 단계 Field 검산), 기판 면 위의 다른 굴절률 층 Lens(입사·출사 면), 판 위 한쪽 면 Lens(Si·유리 MLA).
+- **발견**: SSC 3 µm 발산에서 저굴절률 한쪽 면·단일 면 Lens는 가장자리 두께가 음이 되거나 Ø 상한을 넘는다. Si(n 3.5) 한쪽 면 Lens는 0.998. GRIN 1/4 pitch 263 µm는 S7-A 공기 간격 195 µm보다 길다.
+- **결과**: S7-A 최고 0.998(NIL 면 Lens + Si), S7-B 0.9996. 5종은 설계, 2종은 수치 사유: GRIN(1/4 pitch 263 µm > 공간 195 µm, SSC·WG는 Fiber 아님), Glass molding(Ø ≥ 100 µm 가정 > SSC 쪽 Ø 72~91 µm, 두꺼운 Lens가 공간 밖).
+- **한계**: 프로파일 값은 공개 문헌·가정이며 공정 공차·형상 오차는 손실에 넣지 않았다. 타원 Mode Field 검산, Case B 반사면 결합은 P8로 넘김. 비교는 시나리오당 약 4분.
+  Lens 테두리 회절 무늬가 큰 Field(SSC Lens 쌍 1 mm)는 Slab 광선 사상이 접힘 한계 경계에서 흔들려(0.86~0.91·Invalid) P7a 검사 예제를 바꿈. 새 예제도 테두리 접힘 판정이 Aplanatic 맞춤의 플랫폼 차이로 흔들려 η·수렴만 검사. 보강은 P11.
+
 ## 2026-12-01 · P7a 근접 Lens·1T 기판 (`phase/p7a-close-lens`)
 
 - **범위**(사용자 승인 11/30, [개발 계획](https://claude.ai/artifact/EW8sewDYyLedRAbKsccwtN)): 기판은 1.1T → thinning 후 약 1.0T. Case A(FAU가 기판 옆면에 붙고 Lens가 그 면 안), Case B(기판 waveguide → Cavity 안 광학계 → PIC).

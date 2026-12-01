@@ -162,7 +162,8 @@ Design Document를 받아 `pae.whatif/1`을 돌려준다. `whatif.rows[]`는 항
 | `max_thickness_um` | 최대 두께 [µm], 기본 1000 |
 | `aperture_margin` | 유효 반경 = 여유 × 2.63 w, 1.0~2.0, 기본 1.15(지름 상한에 걸리면 1.0까지 줄임) |
 | `fill` | 배열에서 Lens 지름 / pitch, 0.5~1.0, 기본 0.9 |
-| `forms` | `singlet`(독립 Lens), `surface`(기판 면 Lens), `bonded`(끝면 접합 Lens) 중 시도할 것. 기본 셋 다 |
+| `forms` | `singlet`(독립 Lens), `surface`(기판 면 Lens), `bonded`(끝면 접합 Lens), `grin`(GRIN Fiber Lens, Fiber Port만) 중 시도할 것. 기본 앞의 셋 |
+| `fabrication` | P7b. `"all"` 또는 `glass_mla`, `polymer_3d`, `polymer_nil`, `fiber_grin`, `silicon`, `glass_molding`, `glass_injection` 목록. 있으면 방식마다 재료·형태·제약으로 설계해 비교한다(시나리오당 수 분) |
 
 | `constraints.substrate` 항목 | 내용 |
 |---|---|
@@ -179,6 +180,8 @@ Design Document를 받아 `pae.whatif/1`을 돌려준다. `whatif.rows[]`는 항
 결과 후보(`family = "close_lens"`): `close_lens`(양쪽 형태·지름·초점거리·재료·면 처방·기판 여유), `wave_check`(Field 검산 η, 수렴 변화·기준, 잘림·접힘 전력),
 `array_check`(채널 수, pitch, 가장 넓은 Lens, 최악 채널 η, 이웃으로 새는 빛 상한). `array` 결과는 `kind = "close_lens"`이고 채널별 광학만 있다(`shared = null`).
 `extra_families[].physics`에 pitch가 정한 최대 평행광과 Port 간 거리 비교가 있다.
+`fabrication`을 주면 결과에 `fabrication.profiles`(방식별 형태·재료·제약·출처, 각 값의 `provenance`)와 `fabrication.comparison`(방식마다 Source·Target 쪽
+최고 η·지름·형태·짝 방식·후보 id, 또는 `reason`)이 붙는다.
 
 ## 설계 산출물 `POST /api/export` (P5)
 

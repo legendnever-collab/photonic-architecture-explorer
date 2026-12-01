@@ -260,8 +260,8 @@ SSC 3 µm에서 78 µm·30 µm다(공기, 유리 안이면 n배). 이전 Lens Fa
 샘플 간격은 λ/(12 n_max)와 w/12 중 작은 값이다.
 
 **광선 검산과의 관계.** 광선 검산(P3)은 Port 점에서 나온 각 방향을 광선 하나로 보내므로 (1) Lens가 Port의 원거리 영역(≫ z_R)에 있어야 하고 (2) Lens 사이 평행광의
-회절을 보지 못한다. SMF Lens 쌍 2 mm(두 Waist가 겹침)에서는 두 검산이 1e-4 안에서 같다. SSC Lens 쌍 1 mm는 두 Waist가 0.7 mm 떨어져(z_R ≈ 1 mm) 근축 0.89인데
-광선 검산은 0.9998이다. Field 검산은 0.89다. 그래서 원형 Mode의 직결 Lens 쌍은 P7a부터 Field 검산으로 채택한다.
+회절을 보지 못한다. SMF Lens 쌍 2 mm(두 Waist가 겹침)에서는 두 검산이 1e-4 안에서 같다. Waist 2.5 µm Lens 쌍 2 mm는 두 평행광 Waist가 멀리 떨어져 근축 0.670인데
+광선 검산은 1.000이다. Field 검산은 0.6745다(SSC 쌍 1 mm처럼 Lens 테두리 회절 무늬가 큰 Field는 Slab 광선 사상이 접힘 한계 경계에서 흔들린다). 그래서 원형 Mode의 직결 Lens 쌍은 P7a부터 Field 검산으로 채택한다.
 
 **Lens 형태**(`closelens.py`). 각 Port에 하나씩 고르고, 쌍은 매질을 포함한 축소 ABCD(평면 계면, 두꺼운 Lens)로 근축 Overlap이 최대가 되게 Power·위치를 다듬은 뒤
 Field 검산으로 다시 다듬는다.
@@ -279,6 +279,30 @@ SSC 3 µm(유리 안 0.19 rad)에서는 진폭 분포가 바뀌어 0.72에 그�
 이 거리가 Port 사이 축소 거리보다 짧으면 실패 사유에 "pitch limit"과 두 값을 적는다(S7-A50: 0.35 mm 대 0.85 mm).
 
 **기판(1T)·Cavity.** `constraints.substrate`의 상면 높이·두께, 선택 Cavity 상자 안에 모든 채널의 Lens 몸체가 있어야 한다. 결과에 상면·하면·Cavity까지 여유를 준다.
+
+## 제조 방식 프로파일 (P7b)
+
+`fabrication.py`의 프로파일은 Lens 형태, 재료 굴절률, 형상 제약(최대 처짐·두께·지름)을 정한다. `lens_design.fabrication`이 `"all"` 또는 목록이면
+`closelens.study()`가 프로파일마다 Source·Target 쪽 형태를 만들고, 다른 쪽은 전체에서 가장 좋은 짝과 맞춰 Field 검산 η를 구한다.
+
+| 프로파일 | 분류 | 형태 | 재료(1310 nm) | 제약 | 출처 |
+|---|---|---|---|---|---|
+| `glass_mla` | 유리 MLA | 기판 면 Lens, 판 위 한쪽 면 | Fused silica 1.4468 | 처짐 ≤ 100 µm, Ø 5~3000 µm | Fraunhofer IOF, Malitson 1965 |
+| `polymer_3d` | 폴리머 | 끝면 접합, 양면 비구면 | IP-S 1.494(Cauchy, 외삽) | 두께 ≤ 500 µm, Ø ≥ 5 µm(가정) | Gissibl 2017, Dietrich 2018 |
+| `polymer_nil` | 폴리머 | 기판 면(폴리머 층), 판 위 한쪽 면 | 1.52(가정, 문헌 범위 1.45~1.65) | 처짐 ≤ 100 µm, Ø 5~3000 µm | Fraunhofer IOF UV molding |
+| `fiber_grin` | Fiber 끝 GRIN | GRIN Fiber(Fiber Port만) | A1b 62.5/125 µm, NA 0.275 | 길이 ≤ 2 mm(가정) | IEC 60793-2-10 |
+| `silicon` | Si Lens | 판 위 한쪽 면 | Si 3.50 | 처짐 ≤ 100 µm, λ ≥ 1.2 µm | Li 1980, Fraunhofer IOF |
+| `glass_molding` | Glass molding | 양면 비구면 | 1.55(가정) | Ø ≥ 100 µm, 두께 ≤ 3 mm(가정) | US 6,624,948, Gao 2025 |
+| `glass_injection` | Glass injection molding | 양면 비구면, 기판 면 | Fused silica(소결) | Ø ≥ 50 µm, 두께 ≤ 3 mm(가정) | Mader 2021 |
+
+**GRIN Fiber.** n(r) = n₀√(1 − (g r)²), n₀ = √(n_clad² + NA²), g = NA/(n₀ a). A1b에서 g ≈ 5975 /m, 1/4 pitch = π/(2g) = 263 µm.
+Field 검산은 2 µm 분할 단계(각스펙트럼 반 단계 → 위상 −k₀(n(r) − n₀)Δz → 반 단계), 근축 추적은 GRIN ABCD 행렬이다. 1/4 pitch에서 두 값이 1e-4 안에서 같다.
+
+**기판 면 위 층 Lens.** 층 굴절률이 공기·기판과 다르면(차 > 1e-3) 입사 면은 곡면(공기 → 층) 다음 평면(층 → 기판), 출사 면은 평면(기판 → 층) 다음 곡면(층 → 공기)이다.
+원뿔 상수는 곡면 양쪽 굴절률로 κ = −(n₁/n₂)².
+
+**한쪽 면 Lens.** 평면을 Port 쪽에 두고 반대 면 하나로 평행광을 만든다(`fit_collimator`). 가장자리 두께 ≥ 5 µm가 될 때까지 중심 두께를 최대 5번 늘리고,
+그래도 면이 꺾이면(가장자리 < −두께) 실패로 둔다. 저굴절률 재료는 SSC 발산에서 이 조건에 걸리고 Si는 통과한다.
 
 ## Mode Overlap
 

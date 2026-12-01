@@ -89,7 +89,12 @@ Port 끝면 가까이 두는 소형 Lens 구조를 계산합니다. Family 비�
 - Lens 지름은 0.9 × pitch(또는 입력한 최대 지름) 이하입니다. 127 µm FAU → 1.0 mm 유리 → SSC 3 µm(S7-A)는 기판 면 Lens + 독립 Lens로 계산됩니다.
 - 50 µm pitch(S7-A50)는 실패하며, 사유에 "pitch limit"과 함께 그 pitch의 Lens로 평행광이 유지되는 거리와 Port 사이 거리가 나옵니다.
 - 기판 Cavity(Case B, S7-B)를 쓰면 Cavity 상자를 넣습니다. Lens 몸체가 Cavity나 기판 두께 밖으로 나가면 후보에서 빠집니다.
-- 근접장 검산은 원형 Mode만 계산합니다(타원 Mode는 P7b).
+- 근접장 검산은 원형 Mode만 계산합니다(타원 Mode는 P8).
+
+**제조 방식 비교(P7b)**: 제약 입력의 "제조 방식 7종 비교"를 켜면 유리 MLA, 폴리머 3D 프린트(2PP), 폴리머 NIL, Fiber 끝 GRIN, Si Lens, Glass molding,
+Glass injection molding의 재료·형태·제약으로 각각 설계합니다(수 분 걸림). 결과의 "제조 방식 비교" 카드에 방식마다 Source 쪽·Target 쪽 Lens의 최고 근접장 η와
+"보기" 버튼, 또는 만들 수 없는 이유(예: GRIN 1/4 pitch가 공간보다 김, 최소 지름 > pitch × 0.9)가 나옵니다. "제조 방식 프로파일·출처"를 펼치면 제약 값마다 문헌인지 가정인지와 출처가 보입니다.
+값은 공개 문헌 기준이며 공정 공차·형상 오차는 손실에 들어 있지 않습니다.
 
 **Port 몸체(P4c)**: "공간·제작 제약" 카드에서 Source·Target 몸체를 고른다. 자동이면 SMF는 Ø125 µm Fiber 원통, Chip·Laser는 끝면 뒤 공간 전체다.
 Ferrule이면 Fiber 지름을 1250 µm로, Chip 크기를 알면 직육면체로 바꾼다. 반사면·Lens·Beam이 몸체 안에 들어가는 후보는 빠진다.

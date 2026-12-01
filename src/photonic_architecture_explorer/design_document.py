@@ -106,8 +106,8 @@ def validate_document(document):
     return issues
 
 
-LENS_DESIGN_KEYS = {'max_diameter_um', 'max_thickness_um', 'aperture_margin', 'fill', 'forms'}
-LENS_FORMS = ('singlet', 'surface', 'bonded')
+LENS_DESIGN_KEYS = {'max_diameter_um', 'max_thickness_um', 'aperture_margin', 'fill', 'forms', 'fabrication'}
+LENS_FORMS = ('singlet', 'surface', 'bonded', 'grin')
 
 
 def validate_lens_design(spec):
@@ -125,6 +125,11 @@ def validate_lens_design(spec):
         value = spec.get(key)
         if value is not None and (not _finite(value) or not lo <= value <= hi):
             issues.append({'path': f'lens_design.{key}', 'message': f'{lo} 이상 {hi} 이하의 수가 필요합니다'})
+    fab = spec.get('fabrication')
+    if fab is not None:
+        from .fabrication import PROFILES
+        if not (fab == 'all' or (isinstance(fab, list) and fab and not set(fab) - set(PROFILES))):
+            issues.append({'path': 'lens_design.fabrication', 'message': f'"all" 또는 {", ".join(PROFILES)} 목록이 필요합니다'})
     forms = spec.get('forms')
     if forms is not None and (not isinstance(forms, list) or not forms or set(forms) - set(LENS_FORMS)):
         issues.append({'path': 'lens_design.forms', 'message': f'{", ".join(LENS_FORMS)} 중 하나 이상의 목록이 필요합니다'})

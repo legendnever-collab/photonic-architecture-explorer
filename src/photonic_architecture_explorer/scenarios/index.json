@@ -335,9 +335,11 @@
         "min_candidates": 1,
         "family": "close_lens",
         "array_min_score": 0.9,
+        "fabrication_profiles": 7,
+        "fabrication_min_computed": 4,
         "target": {
           "status": "Computed",
-          "phase": "P7a"
+          "phase": "P7b"
         }
       }
     },
@@ -364,9 +366,11 @@
         "status": "Computed",
         "min_candidates": 1,
         "family": "close_lens",
+        "fabrication_profiles": 7,
+        "fabrication_min_computed": 4,
         "target": {
           "status": "Computed",
-          "phase": "P7a"
+          "phase": "P7b"
         }
       }
     }

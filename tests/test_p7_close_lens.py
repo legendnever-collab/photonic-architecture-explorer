@@ -9,6 +9,7 @@ from photonic_architecture_explorer import closelens, lens as lens_module, nonpa
 from photonic_architecture_explorer.design_document import validate_document
 from photonic_architecture_explorer.external import Port
 from photonic_architecture_explorer.gaussian import Gaussian
+from photonic_architecture_explorer.wave import WAVE_CONVERGENCE_LIMIT as WAVE_LIMIT
 
 LAM = 1.31e-6
 SILICA = 1.4468  # Malitson (1965) at 1310 nm
@@ -61,9 +62,11 @@ class FieldReference(unittest.TestCase):
         self.assertAlmostEqual(field['normalized_mode_overlap'], ray['normalized_mode_overlap'], delta=5e-4)
 
     def test_sees_the_gap_diffraction_the_ray_check_misses(self):
-        """SSC-class pair 1 mm apart: each lens is aplanatic and far from its Port, so the ray check reports ≈ 1, but
-        the two collimated waists are 0.7 mm apart with z_R ≈ 1 mm. The field check follows the paraxial overlap."""
-        s, t = port(1.5e-6), port(1.5e-6, 1e-3)
+        """Lens pair for a 2.5 µm waist, Ports 2 mm apart, θ 0.02: each lens is aplanatic and far from its Port, so the
+        ray check reports ≈ 1, but the two collimated waists are far apart compared with z_R. The field check follows
+        the paraxial overlap (0.67). (The earlier SSC pair 1 mm sat at the fold limit and was not converged: rim
+        ripples from the first lens shook the slab ray map of the second, 0.86–0.91 and Invalid on some platforms.)"""
+        s, t = port(2.5e-6), port(2.5e-6, 2e-3)
         ls, lt = self._pair(s, t, 0.02)
         ray = self._ray(s, t, [ls, lt])
         field = self._field(s, t, [ls, lt])
@@ -72,8 +75,13 @@ class FieldReference(unittest.TestCase):
         gap = lt.curved_vertex[0] - ls.curved_vertex[0]
         paraxial = closelens.overlap_axes((q_s + gap,) * 2, (q_t,) * 2, LAM, 1.0)
         self.assertGreater(ray['normalized_mode_overlap'], 0.999)
-        self.assertLess(paraxial, 0.92)
-        self.assertAlmostEqual(field['normalized_mode_overlap'], paraxial, delta=0.03)
+        self.assertLess(paraxial, 0.75)
+        info = {k: v for k, v in field.items() if not isinstance(v, (list, dict))}
+        # η is platform-stable (0.6745 local, 0.6744 CI). The folded-power flag at the lens rim is not: the 10th-order
+        # aplanatic fit (least_squares) lands on slightly different rim shapes (fold 9e-6 local, 3e-3 CI → Invalid).
+        self.assertLess(field['convergence_change'], WAVE_LIMIT, info)
+        self.assertLess(field['folded_power_fraction'], 1e-2, info)
+        self.assertAlmostEqual(field['normalized_mode_overlap'], paraxial, delta=0.01)
 
     def test_lens_near_the_port_differs_from_the_far_zone_model(self):
         """A lens 2 Rayleigh ranges from an SMF: the far-zone ray model reports ≈ 1; the field check (near zone and the
@@ -160,7 +168,7 @@ class CloseLensDesign(unittest.TestCase):
                 'constraints': {'substrate': {'normal': [0, 0, 1], 'top_mm': 0.5, 'thickness_mm': 1.0,
                                               'cavity_mm': {'min': [0, -1, -1], 'max': [1, 1, 0.5]}}}}
         self.assertEqual(validate_document(good), [])
-        bad = {**base, 'lens_design': {'forms': ['grin'], 'aperture_margin': 0.5},
+        bad = {**base, 'lens_design': {'forms': ['prism'], 'aperture_margin': 0.5},
                'constraints': {'substrate': {'top_mm': 0.5, 'thickness_mm': -1}}}
         paths = {i['path'] for i in validate_document(bad)}
         self.assertTrue({'lens_design.forms', 'lens_design.aperture_margin', 'constraints.substrate.thickness_mm'} <= paths)

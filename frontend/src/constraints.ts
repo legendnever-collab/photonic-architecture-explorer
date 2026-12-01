@@ -153,7 +153,12 @@ export function constraintsCard(store: Store, rerender: () => void) {
       (v) => setLens((l) => { l.max_thickness_um = v; })));
     card.append(numberRow('lens_design.aperture_margin', 'Aperture 여유 (× 2.63 w, 1.0–2.0)', ld.aperture_margin ?? 1.15, 0.05,
       (v) => setLens((l) => { l.aperture_margin = v ?? 1.15; })));
-    const forms: [NonNullable<LensDesignSpec['forms']>[number], string][] = [['singlet', '독립 Lens'], ['surface', '기판 면 Lens'], ['bonded', '끝면 접합 Lens']];
+    const fab = el('input', { type: 'checkbox', 'data-key': 'lens_design.fabrication' }) as HTMLInputElement;
+    fab.checked = Boolean(ld.fabrication);
+    fab.addEventListener('change', () => setLens((l) => { if (fab.checked) l.fabrication = 'all'; else delete l.fabrication; }));
+    card.append(el('label', { class: 'check', title: '유리 MLA, 폴리머 3D 프린트·NIL, Fiber 끝 GRIN, Si, Glass molding, Glass injection molding의 재료·형태·제약으로 각각 설계해 비교합니다(수 분)' },
+      fab, ' 제조 방식 7종 비교 (P7b)'));
+    const forms: [NonNullable<LensDesignSpec['forms']>[number], string][] = [['singlet', '독립 Lens'], ['surface', '기판 면 Lens'], ['bonded', '끝면 접합 Lens'], ['grin', 'GRIN Fiber Lens']];
     const chosen = ld.forms ?? forms.map(([k]) => k);
     for (const [key, label] of forms) {
       const box = el('input', { type: 'checkbox', 'data-key': `lens_design.forms.${key}` }) as HTMLInputElement;

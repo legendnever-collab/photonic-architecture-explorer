@@ -2,7 +2,7 @@
   "schema": "pae.design/1",
   "title": "S7-A · Case A: SMF FAU 1×8 at 127 µm → lens on the 1T substrate side face → 1.0 mm glass → SSC 3 µm",
   "scenario": "S7-A",
-  "description": "FAU 0.2 mm in front of the substrate side face (spacer); 1.0 mm of fused silica to the cavity wall; PIC SSC 0.15 mm behind it. Substrate 1.0 mm thick, Port axis at mid-height.",
+  "description": "FAU 0.2 mm in front of the substrate side face (spacer); 1.0 mm of fused silica to the cavity wall; PIC SSC 0.15 mm behind it. Substrate 1.0 mm thick, Port axis at mid-height. P7b: all seven manufacturing profiles compared.",
   "wavelength_nm": 1310.0,
   "ambient_index": 1.0,
   "ports": {
@@ -122,5 +122,8 @@
       "top_mm": 0.5,
       "thickness_mm": 1.0
     }
+  },
+  "lens_design": {
+    "fabrication": "all"
   }
 }

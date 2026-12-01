@@ -1,6 +1,6 @@
 import { api } from './api';
 import type { Store } from './state';
-import type { AlignmentStats, ArrayReview, Candidate, NonparaxialStudy, Result } from './types';
+import type { AlignmentStats, ArrayReview, Candidate, FabricationReview, FabricationSide, NonparaxialStudy, Result } from './types';
 
 type LensReview = NonNullable<Result['lens_review']>;
 import { STATUS_LABEL, el, fmt, nextStep, reasonLabel, familyLabel } from './util';
@@ -53,6 +53,7 @@ export class ResultsPanel {
         + `Overlap η ${fmt(chosen.metrics.normalized_mode_overlap, 4)}(정확한 Gaussian, 축 회전 포함). 거리가 짧을수록 η가 1에 가깝고, 길면 직결 Lens 쌍을 봅니다.`)));
     if (chosen?.alignment) this.root.append(this.alignmentCard(chosen));
     if (current.array) this.root.append(this.arrayCard(current.array));
+    if (current.fabrication) this.root.append(this.fabricationCard(current.fabrication));
     if (current.nonparaxial_study?.cases?.length) this.root.append(this.study(current.nonparaxial_study));
     if (current.status === 'Fail' && this.store.state.doc.medium_block) this.root.append(this.whatifCard());
     if (current.search?.screening_counts) {
@@ -367,14 +368,39 @@ export class ResultsPanel {
       el('div', { class: 'muted' }, `총 광경로 ${fmt(c.metrics.total_path_mm, 4)} mm${c.metrics.ambient_path_mm ? ` (외부 ${fmt(c.metrics.ambient_path_mm, 4)} mm 포함)` : ''} · 최대 투영 Beam 반경 ${fmt(c.metrics.max_projected_beam_radius_um, 2)} µm · Mode mismatch ${fmt(c.metrics.mode_mismatch_db, 4)} dB`));
   }
 
+  private fabricationCard(f: FabricationReview) {
+    const side = (x: FabricationSide, key: string) => {
+      if (x.eta == null) return el('td', { class: 'warn', title: x.reason ?? '' }, `— ${reasonLabel(x.reason ?? '') || x.reason || ''}`);
+      const go = el('button', { class: 'small', 'data-select-candidate': x.candidate_id ?? '' }, '보기') as HTMLButtonElement;
+      go.addEventListener('click', () => this.store.set({ selected: x.candidate_id ?? null }));
+      return el('td', { class: x.status === 'Computed' ? '' : 'warn', 'data-fab-side': key },
+        `η ${fmt(x.eta, 4)} · Ø ${fmt(x.diameter_um ?? null, 0)} µm · ${x.form ?? ''} ↔ ${x.partner ?? ''} `, go);
+    };
+    const head = el('tr', {}, ...['제조 방식', '분류', '재료', 'Source 쪽 Lens', 'Target 쪽 Lens'].map((h) => el('th', {}, h)));
+    const rows = f.comparison.map((r) => el('tr', { 'data-fab-row': r.profile }, el('td', {}, r.label), el('td', {}, r.category),
+      el('td', {}, r.material), side(r.source, 'source'), side(r.target, 'target')));
+    const limits = f.profiles.map((p) => el('tr', {}, el('td', {}, p.label), el('td', {}, p.forms.join(', ')),
+      el('td', {}, `${p.material} (${p.material_provenance === 'literature' ? '문헌' : '가정'})`),
+      el('td', {}, Object.entries(p.limits).map(([k, v]) => `${k} ${v.value} (${v.provenance === 'literature' ? '문헌' : '가정'})`).join('; ')),
+      el('td', { class: 'muted' }, p.notes)));
+    return el('section', { class: 'card', 'data-card': 'fabrication' }, el('h3', {}, '제조 방식 비교 (P7b)'),
+      el('table', { class: 'grid-table' }, el('thead', {}, head), el('tbody', {}, ...rows)),
+      el('div', { class: 'muted' }, '각 방식을 한쪽 Lens에 썼을 때 가장 좋은 근접장 η(상대 Lens는 다른 방식도 허용)입니다. — 는 그 방식으로 만들 수 없는 이유입니다.'),
+      el('details', {}, el('summary', {}, '제조 방식 프로파일·출처'),
+        el('table', { class: 'grid-table' }, el('thead', {}, el('tr', {}, ...['방식', 'Lens 형태', '재료', '제약', '비고'].map((h) => el('th', {}, h)))),
+          el('tbody', {}, ...limits))));
+  }
+
   private closeLens(c: Candidate) {
     const info = c.close_lens!;
     const wc = c.wave_check;
-    const form: Record<string, string> = { singlet: '독립 Lens(양면 비구면)', surface: '기판 면에 형성한 Lens', bonded: 'Port 끝면 접합 Lens' };
+    const form: Record<string, string> = { singlet: '독립 Lens(양면 비구면)', singlet2: '독립 Lens(양면 비구면)', singlet1: '독립 Lens(한 면, 판 위)',
+      surface: '기판 면에 형성한 Lens', bonded: 'Port 끝면 접합 Lens', grin: 'GRIN Fiber Lens' };
     const head = el('tr', {}, ...['위치', '형태', '지름 [µm]', '초점거리 [µm]', '재료', 'Port–Lens [µm]'].map((h) => el('th', {}, h)));
     const rows = (['source', 'target'] as const).map((side) => {
       const d = info[side];
-      return el('tr', { 'data-close-lens': side }, el('td', {}, side === 'source' ? 'Source 쪽' : 'Target 쪽'), el('td', {}, form[d.form] ?? d.form),
+      return el('tr', { 'data-close-lens': side }, el('td', {}, side === 'source' ? 'Source 쪽' : 'Target 쪽'),
+        el('td', {}, (form[d.form] ?? d.form) + (d.profile_label ? ` · ${d.profile_label}` : '')),
         el('td', {}, fmt(2 * d.clear_radius_um, 1)), el('td', {}, fmt(d.focal_length_um, 1)),
         el('td', {}, d.material ? `${d.material}${d.material_index ? ` (n ${fmt(d.material_index, 4)})` : ''}` : '기판 재료'),
         el('td', {}, fmt(d.port_distance_um ?? null, 1)));

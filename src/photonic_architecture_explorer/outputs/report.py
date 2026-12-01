@@ -198,6 +198,28 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
                      f'잘림 손실 {_n(per.get("clip_loss_db"), 2)} dB.</p>')
         h.append(f'<p class="meta">{escape(arr.get("meaning", ""))}</p>')
 
+    fab = result.get('fabrication')
+    if fab:
+        h.append('<h2>4c. 제조 방식 비교 (P7b)</h2>')
+        h.append('<p>각 제조 방식을 Source 쪽 또는 Target 쪽 Lens에 썼을 때 가장 좋은 근접장 η(상대 Lens는 다른 방식도 허용)와, '
+                 '그 방식으로 Lens를 만들 수 없을 때의 사유입니다. 제약 수치의 출처와 가정 여부는 아래 표에 있습니다.</p>')
+
+        def cell(x):
+            if x.get('eta') is not None:
+                return (f"{_n(x['eta'])} · {escape(str(x.get('form')))} Ø {_n(x.get('diameter_um'), 0)} µm"
+                        f" ↔ {escape(str(x.get('partner')))}")
+            return '— ' + escape(str(x.get('reason') or ''))
+        h.append(_table(['제조 방식', '분류', '재료', 'Source 쪽', 'Target 쪽'],
+                        [[escape(r['label']), escape(r['category']), escape(r['material']), cell(r['source']), cell(r['target'])]
+                         for r in fab['comparison']]))
+        rows = []
+        for p in fab['profiles']:
+            limits = '; '.join(f"{k} {v['value']:g} ({v['provenance']})" for k, v in p['limits'].items())
+            rows.append([escape(p['label']), escape(', '.join(p['forms'])),
+                         escape(f"{p['material']} ({p['material_provenance']})"), escape(limits),
+                         escape(' / '.join(sorted({v['source'] for v in p['limits'].values()} | {p['material_source'] or ''}))),
+                         escape(p['notes'])])
+        h.append('<h3>제조 방식 프로파일과 출처</h3>' + _table(['방식', 'Lens 형태', '재료', '제약', '출처', '비고'], rows))
     h.append('<h2>5. 도면</h2>')
     for name, svg in figures:
         h.append(f'<div class="fig">{svg}</div>')
