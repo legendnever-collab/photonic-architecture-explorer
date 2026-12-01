@@ -1,5 +1,5 @@
 import { clone, type Store } from './state';
-import type { ArraySpec, BodyKind, BoxMm, Constraints, LensDesignSpec, PortBodySpec, PositionErrorKey, SubstrateSpec, ToleranceKey, Vec3 } from './types';
+import type { ArraySpec, BodyKind, BoxMm, Constraints, LensDesignSpec, LossOptions, PortBodySpec, PositionErrorKey, SubstrateSpec, ToleranceKey, Vec3 } from './types';
 import { el } from './util';
 
 /** Constraint card: they can only tighten the frozen guards (incidence ≤ 70°). */
@@ -76,6 +76,37 @@ export function constraintsCard(store: Store, rerender: () => void) {
   });
   card.append(el('div', { class: 'field', title: '비교 모드는 Lens를 붙일 수 있는 모든 Port(발산각 > 0.02 rad)에 Micro-lens를 두고 따로 계산합니다(수십 초)' },
     el('label', {}, 'Lens Family (P4)'), select));
+
+  // P9: loss budget options
+  const lo: LossOptions = doc.losses ?? {};
+  const setLoss = (mutate: (l: LossOptions) => void) => {
+    const next = clone(doc);
+    const l: LossOptions = { ...(next.losses ?? {}) };
+    mutate(l);
+    next.losses = l;
+    store.set({ doc: next });
+    rerender();
+  };
+  const choose = (key: string, label: string, value: string, options: [string, string][], commit: (v: string) => void, title = '') => {
+    const s = el('select', { 'data-key': key }, ...options.map(([v, t]) => el('option', { value: v }, t))) as HTMLSelectElement;
+    s.value = value;
+    s.addEventListener('change', () => commit(s.value));
+    return el('div', { class: 'field', title }, el('label', {}, label), s);
+  };
+  card.append(el('div', { class: 'subhead' }, '손실·Total Coupling (P9)'));
+  card.append(choose('losses.lens_coating', 'Lens 면', lo.lens_coating ?? 'uncoated', [['uncoated', '무코팅(Fresnel)'], ['ar', 'AR 코팅']],
+    (v) => setLoss((l) => { l.lens_coating = v as 'uncoated' | 'ar'; })));
+  card.append(choose('losses.block_coating', '기판·Glass 면', lo.block_coating ?? 'uncoated', [['uncoated', '무코팅(Fresnel)'], ['ar', 'AR 코팅']],
+    (v) => setLoss((l) => { l.block_coating = v as 'uncoated' | 'ar'; })));
+  card.append(numberRow('losses.ar_reflectance', 'AR 잔류 반사율 [%] (가정)', (lo.ar_reflectance ?? 0.0025) * 100, 0.05,
+    (v) => setLoss((l) => { if (v === null) delete l.ar_reflectance; else l.ar_reflectance = v / 100; })));
+  card.append(choose('losses.mirror', '반사면', lo.mirror ?? 'gold', [['gold', '금 (Johnson & Christy)'], ['silver', '은 (Johnson & Christy)'],
+    ['aluminum', '알루미늄 (Rakić)'], ['ideal', '이상 반사'], ['tir', 'TIR(기판 안, 임계각 이상)']],
+    (v) => setLoss((l) => { l.mirror = v as NonNullable<LossOptions['mirror']>; }), '기판 안 반사면은 임계각을 넘으면 금속 대신 TIR로 계산합니다'));
+  card.append(choose('losses.port_facets', 'Port 끝면', typeof lo.port_facets === 'string' ? lo.port_facets : 'fibre',
+    [['fibre', 'Fiber Port 끝면 포함(n 1.4677)'], ['none', '포함 안 함']], (v) => setLoss((l) => { l.port_facets = v as 'fibre' | 'none'; })));
+  card.append(numberRow('losses.absorption.lens', 'Lens 재료 흡수 [dB/mm] (기본 0)', lo.absorption_db_per_mm?.lens ?? null, 0.01,
+    (v) => setLoss((l) => { l.absorption_db_per_mm = { ...(l.absorption_db_per_mm ?? {}) }; if (v === null) delete l.absorption_db_per_mm.lens; else l.absorption_db_per_mm.lens = v; })));
 
   const tol = doc.tolerances ?? {};
   const setTol = (key: ToleranceKey, v: number | null) => {

@@ -264,7 +264,7 @@ def _scene(ls, cyls, lt, q_s1, ports, basis_s, lam):
         q = after if glass else (q[0] + length, q[1] + length)
         segments.append({'start_mm': list(p0 * 1e3), 'end_mm': list(p1 * 1e3), 'length_mm': length * 1e3,
                          'direction': list(direction), 't_axis': list(basis_s[0]), 's_axis': list(basis_s[1]),
-                         **({'medium': 'lens'} if glass else {})})
+                         **({'medium': 'lens', 'relative_index': cyls[index // 2].index} if glass else {})})
         distance += length
     scene = {'mirrors': [], 'path': {'points_mm': [list(p * 1e3) for p in stops], 'segments': segments,
                                      'total_length_mm': distance * 1e3},

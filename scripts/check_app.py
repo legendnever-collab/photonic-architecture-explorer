@@ -401,6 +401,8 @@ def main():
         check(page.locator('[data-card="fabrication"] tr[data-fab-row]').count() == 7, 'S7-A fabrication card rows', failures)
         check(page.locator('[data-card="array"] [data-channel-map="1x8"] td[data-channel]').count() == 8, 'S7-A P8 channel map', failures)
         check(page.locator('[data-card="array"] tr[data-tolerance-term]').count() >= 5, 'S7-A P8 tolerance terms', failures)
+        check(page.locator('[data-card="losses"] tr[data-loss-item="total"]').count() == 1, 'S7-A P9 loss card', failures)
+        check(page.locator('[data-card="array"] [data-budget-map="1x8"] td[data-channel]').count() == 8, 'S7-A P9 channel budget', failures)
         page.screenshot(path=str(out / 'p7a_S7A_close_lens.png'))
         load_scenario(page, 'T6')
         status = design(page, 900)  # three reflectors + Lens fits: ≈ 2 min locally, slower on CI runners

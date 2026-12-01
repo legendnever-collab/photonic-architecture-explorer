@@ -665,7 +665,8 @@ def extend_scene(scene, lens, port, samples=12):
         return {'start_mm': list(np.array(start) * 1e3), 'end_mm': list(np.array(end) * 1e3),
                 'length_mm': float(np.linalg.norm(np.subtract(end, start)) * 1e3),
                 'direction': list(axis if lens.side == 'source' else mul(axis, -1.0)),
-                't_axis': t_axis, 's_axis': s_axis, **({'medium': medium} if medium else {})}
+                't_axis': t_axis, 's_axis': s_axis, **({'medium': medium} if medium else {}),
+                **({'relative_index': lens.index} if medium == 'lens' else {})}  # P9: Fresnel needs the lens index
     if lens.side == 'source':
         gap, glass = seg(port.position, lens.vertex, None), seg(lens.vertex, lens.curved_vertex, 'lens')
         end_gap, start_relay = radii(d), [relay[0]['radius_t_um'], relay[0]['radius_s_um']]

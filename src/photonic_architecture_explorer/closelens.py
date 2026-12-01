@@ -763,6 +763,13 @@ def build_scene(lay, src, tgt, trim, entries):
             if zp < z:
                 n = n2
         return 'block' if lay.block_index is not None and abs(n - lay.block_index) < 1e-12 else None
+    def index_at(z):
+        n = src.n_port
+        for e in sorted(par, key=lambda x: x[0]):
+            if e[0] > z:
+                break
+            n = e[2]   # surface: n after; GRIN: n0
+        return float(n)
     segments = []
     for a, b in zip(cuts[:-1], cuts[1:]):
         if b - a < 1e-12:
@@ -773,6 +780,7 @@ def build_scene(lay, src, tgt, trim, entries):
         m = medium(mid)
         if m:
             seg['medium'] = m
+        seg['index'] = index_at(mid)   # P9: absolute index for the Fresnel budget
         segments.append(seg)
     beam = []
     for z, q, n in rows:
