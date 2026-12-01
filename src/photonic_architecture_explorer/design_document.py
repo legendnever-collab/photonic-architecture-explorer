@@ -103,6 +103,41 @@ def validate_document(document):
     issues += validate_tolerances(document.get('tolerances'))
     issues += validate_array(document.get('array'))
     issues += validate_lens_design(document.get('lens_design'))
+    issues += validate_losses(document.get('losses'))
+    return issues
+
+
+LOSS_KEYS = {'lens_coating', 'block_coating', 'mirror', 'ar_reflectance', 'port_facets', 'absorption_db_per_mm'}
+
+
+def validate_losses(losses):
+    """P9 loss-budget options (all optional)."""
+    if losses is None:
+        return []
+    if not isinstance(losses, dict):
+        return [{'path': 'losses', 'message': 'object가 필요합니다'}]
+    from .losses import COATINGS, MIRRORS
+    issues = []
+    unknown = set(losses) - LOSS_KEYS
+    if unknown:
+        issues.append({'path': 'losses', 'message': f'알 수 없는 항목: {", ".join(sorted(unknown))}'})
+    for key in ('lens_coating', 'block_coating'):
+        if key in losses and losses[key] not in COATINGS:
+            issues.append({'path': f'losses.{key}', 'message': f'{" / ".join(COATINGS)} 중 하나'})
+    if 'mirror' in losses and losses['mirror'] not in MIRRORS:
+        issues.append({'path': 'losses.mirror', 'message': f'{" / ".join(MIRRORS)} 중 하나'})
+    if 'ar_reflectance' in losses and (not _finite(losses['ar_reflectance']) or not 0 <= losses['ar_reflectance'] <= 0.2):
+        issues.append({'path': 'losses.ar_reflectance', 'message': '0 이상 0.2 이하(반사율, 비율)'})
+    facets = losses.get('port_facets')
+    if facets is not None and facets not in ('fibre', 'none'):
+        if not isinstance(facets, dict) or set(facets) - {'source', 'target'} or not all(
+                v is None or (_finite(v) and 1.0 <= v <= 4.5) for v in facets.values()):
+            issues.append({'path': 'losses.port_facets', 'message': "'fibre', 'none' 또는 {source, target: 굴절률 1~4.5}"})
+    absorption = losses.get('absorption_db_per_mm')
+    if absorption is not None:
+        if not isinstance(absorption, dict) or set(absorption) - {'lens', 'block', 'ambient', 'relay'} or not all(
+                _finite(v) and 0 <= v <= 100 for v in absorption.values()):
+            issues.append({'path': 'losses.absorption_db_per_mm', 'message': '{lens, block, ambient, relay: 0~100 dB/mm}'})
     return issues
 
 

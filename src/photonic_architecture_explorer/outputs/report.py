@@ -142,6 +142,19 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
                                      f'유효 반경 {chk.get("clear_radius_m", 0) * 1e6:.1f} µm'])
     h.append(_table(['항목', '값'], detail))
 
+    lb = c.get('loss_budget') or {}
+    if lb.get('status') == 'Computed':  # P9
+        labels = {'mode': 'Mode Overlap', 'port_facets': 'Port 끝면 Fresnel', 'fresnel_lens': 'Lens 면 Fresnel',
+                  'fresnel_block': '기판·Glass 면 Fresnel', 'mirrors': '반사면', 'absorption': '흡수'}
+        rows = [[labels.get(i['item'], i['item']), '' if i['count'] is None else str(i['count']), _n(i['db'], 3), i['detail']]
+                for i in lb['items']]
+        t = lb['total_db']
+        rows.append(['Total (편광 평균)', '', _n(t['average'], 3),
+                     f'E ∥ Sagittal {_n(t["s_axis"], 3)} dB, E ∥ Tangential {_n(t["t_axis"], 3)} dB, PDL {_n(lb.get("pdl_db"), 3)} dB'])
+        h.append('<h3>손실 분해·Total Coupling (P9)</h3>')
+        h.append(_table(['항목', '면 수', '손실 [dB]', '근거'], rows, numeric=(1, 2)))
+        h.append(f'<p class="meta">{escape(lb.get("meaning", ""))}</p>')
+
     a = c.get('alignment')
     pose = c.get('lens_pose')
     if a or pose:
@@ -212,6 +225,13 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
                             [[c['error'], _n(c['sigma'], 2), _n(c['worst_p90_extra_db'], 3), _n(c['all_p90_extra_db'], 3)]
                              for c in tol.get('contributions', [])], numeric=(1, 2, 3)))
             h.append(f'<p class="meta">{escape(tol.get("meaning", ""))}</p>')
+        cb = arr.get('loss_budget') or {}
+        if cb.get('status') == 'Computed' and cb.get('channels'):  # P9
+            h.append(f'<h3>채널별 dB Budget — 최악 {_n(cb.get("worst_total_db"), 2)} dB (고정 손실 {_n(cb["fixed_db"], 3)} dB)</h3>')
+            h.append(_table(['채널', 'Mode [dB]', '위치 오차 p90 [dB]', '고정 [dB]', '합계 [dB]'],
+                            [[str(r['channel']), _n(r['mode_db'], 3), _n(r['position_p90_db'], 3), _n(r['fixed_db'], 3),
+                              _n(r['total_db'], 3)] for r in cb['channels']], numeric=(0, 1, 2, 3, 4)))
+            h.append(f'<p class="meta">{escape(cb.get("meaning", ""))}</p>')
         h.append(f'<p class="meta">{escape(arr.get("meaning", ""))}</p>')
 
     fab = result.get('fabrication')

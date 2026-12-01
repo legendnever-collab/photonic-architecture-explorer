@@ -6,8 +6,8 @@ was accepted by the unchanged external Adapter. The result `pae.result/1` adds d
 geometry, the explored (a, c) map and plain next-step guidance.
 """
 
+import math
 from dataclasses import replace
-
 
 import numpy as np
 
@@ -582,7 +582,10 @@ def design(document):
     summary = {k: search.get(k) for k in ('status', 'reason', 'grid_points', 'exact_feasible', 'near_match_feasible',
                                           'screening_counts', 'closest_exact', 'elapsed_seconds', 'verification',
                                           'nonparaxial_screen')}
+    loss_review(document, problem, candidates)   # P9: Total Coupling per candidate
     array_review = array_study(document, candidates, selected_id, ports)
+    if array_review and array_review.get('status') == 'Computed':
+        array_review['loss_budget'] = channel_budget(array_review, candidates)
     result = {
         'schema': RESULT_SCHEMA,
         'status': status,
@@ -610,6 +613,61 @@ def design(document):
         'fabrication': fabrication_review(extra),
     }
     return _strip_private(result)
+
+
+def loss_review(document, problem, candidates):
+    """P9: loss budget (Fresnel, mirrors, Port facets, absorption, polarization) for every candidate with a scene."""
+    from . import losses
+    block = problem.get('block')
+    relay = block.index if problem['medium'] == 'block' and block else document['ambient_index']
+    for c in candidates:
+        eta = _final_eta(c)
+        if c.get('scene') is None or eta is None:
+            c['loss_budget'] = {'status': 'Uncomputed', 'reason': 'no scene or mode η'}
+            continue
+        c['loss_budget'] = losses.budget(c, document, relay, block.index if block else None, eta)
+        if c['loss_budget'].get('status') == 'Computed':
+            c['metrics']['total_coupling'] = c['loss_budget']['total_coupling']['average']
+            c['metrics']['total_coupling_db'] = c['loss_budget']['total_db']['average']
+
+
+def channel_budget(review, candidates):
+    """P9: per-channel dB budget of the recommended array candidate: each channel's η (array study; the position-error
+    Monte Carlo p90 for a close-lens array) times the transmission of the centre channel's chief ray (Fresnel,
+    mirrors, facets and absorption change little across a pitch-sized offset; not traced per channel)."""
+    cid = review.get('recommended_candidate_id') or review.get('candidate_id')
+    c = next((x for x in candidates if x['id'] == cid), None)
+    lb = (c or {}).get('loss_budget') or {}
+    if lb.get('status') != 'Computed':
+        return {'status': 'Uncomputed', 'reason': lb.get('reason', 'no loss budget for the array candidate')}
+    T = lb['transmission']['average']
+    fixed = -10 * math.log10(T)
+    rows = []
+    if review.get('kind') == 'close_lens':
+        tol = review.get('tolerance') or {}
+        per = {r['channel']: r for r in tol.get('per_channel', [])}
+        for j in range(1, review['channels'] + 1):
+            mode = -10 * math.log10(review['centre_eta']) if review.get('centre_eta') else None
+            p90 = per.get(j, {}).get('p90_db')
+            rows.append({'channel': j, 'mode_db': mode, 'position_p90_db': p90, 'fixed_db': fixed,
+                         'total_db': (p90 if p90 is not None else mode) + fixed if mode is not None else None})
+    else:
+        best = review.get(review.get('better') or 'per_channel') or {}
+        chans = (review.get('shared') or {}).get('channels', []) if review.get('better', '').startswith('shared') else []
+        if chans:
+            for r in chans:
+                mode = -10 * math.log10(max(r['eta_total'], 1e-300))
+                rows.append({'channel': r['channel'], 'mode_db': mode, 'position_p90_db': None, 'fixed_db': fixed,
+                             'total_db': mode + fixed})
+        elif best.get('eta'):
+            mode = -10 * math.log10(best['eta'])
+            rows = [{'channel': j, 'mode_db': mode, 'position_p90_db': None, 'fixed_db': fixed, 'total_db': mode + fixed}
+                    for j in range(1, review['channels'] + 1)]
+    worst = max((r['total_db'] for r in rows if r['total_db'] is not None), default=None)
+    return {'status': 'Computed', 'candidate_id': cid, 'fixed_db': fixed, 'fixed_items': lb['items'][1:],
+            'channels': rows, 'worst_total_db': worst,
+            'meaning': 'channel η (array study; close lens: position-error Monte Carlo p90) + the centre chief-ray '
+                       'transmission (unpolarized average), the same for every channel'}
 
 
 def fabrication_review(extra):

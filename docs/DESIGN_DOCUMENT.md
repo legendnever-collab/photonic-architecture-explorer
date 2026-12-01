@@ -160,6 +160,19 @@ P8 결과에 `rows`, `columns`, `row_pitch_um`, 채널별 `row`·`column`·`row_
 근접 Lens 배열 결과는 `crosstalk_bound_db`(이웃 Lens로 들어가는 빛 상한)와 `tolerance`(Monte Carlo: `worst_channel_loss_db` p50·p90·p99,
 `all_channels_loss_db`, `extra_loss_db`, `yield_worst_extra`, `per_channel[]` 평균·p90, `contributions[]` 오차별 단독 기여, `sigma`, `provenance`)를 준다.
 
+## 손실 `losses` (P9, 선택)
+
+| 항목 | 내용 |
+|---|---|
+| `lens_coating`, `block_coating` | `uncoated`(기본, Fresnel) 또는 `ar` |
+| `ar_reflectance` | AR 잔류 반사율(비율, 기본 0.0025, 가정), 0~0.2 |
+| `mirror` | `gold`(기본), `silver`, `aluminum`, `ideal`, `tir`. 기판 안 반사면이 임계각을 넘으면 금속 대신 TIR |
+| `port_facets` | `fibre`(기본: Fiber Port 끝면 n 1.4677), `none`, 또는 `{"source": n, "target": n}` |
+| `absorption_db_per_mm` | `{"lens"|"block"|"ambient"|"relay": dB/mm}`(기본 없음 = 0) |
+
+결과: 후보마다 `loss_budget`(`items[]` 항목별 dB, `interfaces[]` 면별 T_s·T_p, `transmission`, `total_coupling`·`total_db`의 `s_axis`·`t_axis`·`average`,
+`pdl_db`, `polarization_kept`), `metrics.total_coupling(_db)`. 배열은 `array.loss_budget`(채널별 `mode_db`, `position_p90_db`, `fixed_db`, `total_db`).
+
 ## 근접 Lens `lens_design`와 기판 `constraints.substrate` (P7a)
 
 두 Port가 한 축 위에 있고(측면 ≤ 1 µm, 각도 ≤ 1 mrad) 다음 중 하나가 있으면 근접 Lens Family(`close_lens`)를 계산한다:

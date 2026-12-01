@@ -304,6 +304,19 @@ Field 검산은 2 µm 분할 단계(각스펙트럼 반 단계 → 위상 −k�
 **한쪽 면 Lens.** 평면을 Port 쪽에 두고 반대 면 하나로 평행광을 만든다(`fit_collimator`). 가장자리 두께 ≥ 5 µm가 될 때까지 중심 두께를 최대 5번 늘리고,
 그래도 면이 꺾이면(가장자리 < −두께) 실패로 둔다. 저굴절률 재료는 SSC 발산에서 이 조건에 걸리고 Si는 통과한다.
 
+## 손실·Total Coupling (P9)
+
+**Total Coupling = Mode η × T**, T는 후보 Scene 주광선을 따라 만나는 모든 면의 전력 투과의 곱이다(평면파, 주광선 입사각).
+
+- **굴절**(경로 구간의 굴절률이 바뀌는 곳): 법선 N ∝ n₁d_in − n₂d_out(벡터 Snell), Fresnel r_s, r_p, t_s, t_p와 T = Re(n₂cosθ_t)/(n₁cosθ_i)·|t|².
+  AR 코팅 면은 T_s = T_p = 1 − R_ar(R_ar 기본 0.25 %, 가정). Lens 면(Lens 구간에 닿는 면)과 그 밖의 면(기판·Glass·매질 경계)은 코팅을 따로 고른다.
+- **반사면**: 금속은 복소 굴절률 ñ = n + ik로 r_s, r_p(Au·Ag Johnson & Christy 1972, Al Rakić 1995, 0.97~1.94 µm 표 선형 보간). 기판 안에서 임계각을 넘으면 TIR(|r| = 1, 위상 있음), 이상 반사는 r_s = −1, r_p = +1.
+- **Port 끝면**: Fiber Port는 SMF-28 n 1.4677(Corning)에서 Port 매질로(무코팅). 다른 Port는 굴절률을 주면 같은 식.
+- **흡수**: 매질 종류(lens·block·ambient·relay)별 dB/mm × 주광선 길이(기본 0, 입력).
+- **편광**: 면마다 Chipman P = a_s ŝŝᵀ + a_p p̂_out p̂_inᵀ + k̂_out k̂_inᵀ(ŝ = k̂_in × N̂, p̂ = k̂ × ŝ; 투과는 a = √T, 반사는 복소 r)를 곱한 P_total로
+  E_in ∥ Source Sagittal·Tangential의 전력과 PDL = 10 log(λ_max/λ_min)(M^H M, M = P_total[ŝ₀ t̂₀]). 평면 밖 꺾임은 편광을 돌리고, 출력 E가 Target Sagittal 축에 남는 비율을 함께 준다.
+- 분해표 항목은 면마다 s·p 평균 투과의 곱, 합계(편광별)는 편광 광선 추적이다. 배열 채널별 Budget = 채널 η(근접 Lens 배열은 위치 오차 p90) + 가운데 채널 고정 손실.
+
 ## 2D 배열, 위치 오차, 이웃 Lens Crosstalk (P8)
 
 **배열 기하.** 채널 (i, j)의 Source 위치 = (j − (열−1)/2)·pitch·a + (i − (행−1)/2)·행 pitch·b, a = 열 방향(기본 Sagittal), b = 진행 방향 × a.

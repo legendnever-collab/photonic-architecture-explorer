@@ -158,6 +158,13 @@ class ScenarioTest(unittest.TestCase):
                             self.assertTrue(row[side]['eta'] is not None or row[side]['reason'])
                     computed = {r['profile'] for r in rows if any(r[x]['status'] == 'Computed' for x in ('source', 'target'))}
                     self.assertGreaterEqual(len(computed), expect.get('fabrication_min_computed', 0))
+                if result['status'] == 'Computed':  # P9: every selected design has a loss budget
+                    chosen = next(c for c in result['candidates'] if c['id'] == result['selected_candidate_id'])
+                    budget = chosen['loss_budget']
+                    self.assertEqual(budget['status'], 'Computed', budget.get('reason'))
+                    self.assertAlmostEqual(budget['total_coupling']['average'],
+                                           budget['eta_mode'] * budget['transmission']['average'], places=12)
+                    self.assertLessEqual(budget['transmission']['average'], 1.0 + 1e-12)
                 if 'array_channels' in expect:  # P8 2D arrays
                     self.assertEqual(result['array']['channels'], expect['array_channels'])
                     self.assertEqual(result['array']['tolerance']['status'], 'Computed')

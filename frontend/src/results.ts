@@ -1,6 +1,6 @@
 import { api } from './api';
 import type { Store } from './state';
-import type { AlignmentStats, ArrayReview, ArrayTolerance, Candidate, FabricationReview, FabricationSide, NonparaxialStudy, Result } from './types';
+import type { AlignmentStats, ArrayReview, ArrayTolerance, Candidate, ChannelBudget, LossBudget, FabricationReview, FabricationSide, NonparaxialStudy, Result } from './types';
 
 type LensReview = NonNullable<Result['lens_review']>;
 import { STATUS_LABEL, el, fmt, nextStep, reasonLabel, familyLabel } from './util';
@@ -51,6 +51,7 @@ export class ResultsPanel {
     if (chosen?.family === 'direct_free') this.root.append(el('section', { class: 'card', 'data-detail': chosen.id }, el('h3', {}, `${chosen.id} 상세`),
       el('div', { class: 'muted' }, `두 Port가 한 축 위에 있어 소자 없이 ${fmt(chosen.metrics.total_path_mm, 3)} mm를 자유 전파합니다. `
         + `Overlap η ${fmt(chosen.metrics.normalized_mode_overlap, 4)}(정확한 Gaussian, 축 회전 포함). 거리가 짧을수록 η가 1에 가깝고, 길면 직결 Lens 쌍을 봅니다.`)));
+    if (chosen?.loss_budget) this.root.append(this.lossCard(chosen, chosen.loss_budget));
     if (chosen?.alignment) this.root.append(this.alignmentCard(chosen));
     if (current.array) this.root.append(this.arrayCard(current.array));
     if (current.fabrication) this.root.append(this.fabricationCard(current.fabrication));
@@ -207,6 +208,7 @@ export class ResultsPanel {
         + `${a.crosstalk_bound_db == null ? '—' : fmt(a.crosstalk_bound_db, 1) + ' dB'} (Target 쪽은 Source Lens 테두리 회절을 포함한 Field로 계산).`));
     }
     if (a.tolerance) card.append(this.toleranceBlock(a, a.tolerance));
+    if (a.loss_budget) card.append(this.channelBudget(a, a.loss_budget));
     card.append(el('div', { class: 'muted' }, '공유 광학은 반사면·Lens를 배열 방향으로 넓혀 모든 채널이 같이 쓰는 경우, 채널별 광학은 가운데 채널 광학을 pitch마다 복제(소자 배열)하는 경우입니다. '
       + 'η는 Scalar Overlap(잘림 포함)이며 편광·코팅은 계산하지 않습니다. 위치 오차 Monte Carlo는 근접 Lens 배열에만 있습니다.'));
     return card;
@@ -250,6 +252,57 @@ export class ResultsPanel {
     }
     box.append(el('div', { class: 'subhead' }, `채널 지도 — 채널별 손실 p90 [dB] (${fmt(lo, 2)}~${fmt(hi, 2)})`), map,
       el('div', { class: 'muted' }, t.meaning));
+    return box;
+  }
+
+  /** P9: loss breakdown and Total Coupling of the selected candidate. */
+  private lossCard(c: Candidate, b: LossBudget) {
+    const card = el('section', { class: 'card', 'data-card': 'losses' }, el('h3', {}, `손실 분해·Total Coupling — ${c.id}`));
+    if (b.status !== 'Computed') {
+      card.append(el('div', { class: 'muted' }, `계산하지 않음: ${b.reason ?? ''}`));
+      return card;
+    }
+    const label: Record<string, string> = { mode: 'Mode Overlap', port_facets: 'Port 끝면 Fresnel', fresnel_lens: 'Lens 면 Fresnel',
+      fresnel_block: '기판·Glass 면 Fresnel', fresnel_relay: '매질 경계 Fresnel', fresnel_ambient: '매질 경계 Fresnel', fresnel_other: '기타 경계 Fresnel',
+      mirrors: '반사면', absorption: '흡수' };
+    const total = b.total_db!;
+    const rows = b.items!.map((it) => el('tr', { 'data-loss-item': it.item }, el('td', {}, label[it.item] ?? it.item),
+      el('td', {}, it.count == null ? '' : String(it.count)), el('td', {}, fmt(it.db, 3)), el('td', { class: 'muted' }, it.detail)));
+    rows.push(el('tr', { class: 'sum', 'data-loss-item': 'total' }, el('td', {}, el('b', {}, 'Total (편광 평균)')), el('td', {}, ''),
+      el('td', {}, el('b', {}, fmt(total.average, 3))),
+      el('td', { class: 'muted' }, `E ∥ Source Sagittal ${fmt(total.s_axis, 3)} dB · E ∥ Tangential ${fmt(total.t_axis, 3)} dB · PDL ${fmt(b.pdl_db ?? null, 3)} dB`)));
+    card.append(el('table', { class: 'grid-table' }, el('thead', {}, el('tr', {}, ...['항목', '면 수', '손실 [dB]', '근거'].map((h) => el('th', {}, h)))),
+      el('tbody', {}, ...rows)));
+    const kept = b.polarization_kept;
+    if (kept && Math.min(kept.s_axis, kept.t_axis) < 0.999) {
+      card.append(el('div', { class: 'warn' }, `편광 회전: Target 축에 남는 전력 ${fmt(100 * kept.s_axis, 2)} % (Sagittal 입력), ${fmt(100 * kept.t_axis, 2)} % (Tangential 입력). 평면 밖 반사면 경로가 편광을 돌립니다.`));
+    }
+    const ifs = b.interfaces ?? [];
+    card.append(el('details', {}, el('summary', {}, `면별 투과 (${ifs.length})`), el('table', { class: 'grid-table' },
+      el('thead', {}, el('tr', {}, ...['종류', '입사각 [°]', 'T_s', 'T_p', '근거'].map((h) => el('th', {}, h)))),
+      el('tbody', {}, ...ifs.map((f) => el('tr', {}, el('td', {}, f.kind === 'mirror' ? '반사' : f.kind === 'absorption' ? '흡수' : f.class === 'port_facet' ? 'Port 끝면' : '굴절'),
+        el('td', {}, fmt(f.incidence_deg ?? null, 2)), el('td', {}, fmt(f.T_s, 5)), el('td', {}, fmt(f.T_p, 5)), el('td', { class: 'muted' }, f.detail)))))));
+    card.append(el('div', { class: 'muted' }, '후보 순위는 Mode η 기준입니다. Total은 주광선 위 평면파 Fresnel·반사율·흡수를 곱한 값이며 다중 반사·코팅 분산·산란은 넣지 않았습니다. 코팅·반사면 재료는 제약 입력에서 바꿉니다.'));
+    return card;
+  }
+
+  /** P9: per-channel dB budget of the recommended array candidate. */
+  private channelBudget(a: ArrayReview, b: ChannelBudget) {
+    const box = el('div', { 'data-array-budget': b.status });
+    if (b.status !== 'Computed' || !b.channels?.length) {
+      box.append(el('div', { class: 'muted' }, `채널별 dB Budget 계산하지 않음: ${b.reason ?? ''}`));
+      return box;
+    }
+    const cols = a.columns ?? b.channels.length;
+    const nrows = Math.max(1, Math.round(b.channels.length / cols));
+    const map = el('table', { class: 'channel-map', 'data-budget-map': `${nrows}x${cols}` });
+    for (let i = 0; i < nrows; i++) {
+      map.append(el('tr', {}, ...b.channels.slice(i * cols, (i + 1) * cols).map((c) => el('td', { 'data-channel': String(c.channel),
+        title: `채널 ${c.channel}: Mode ${fmt(c.mode_db, 3)} dB${c.position_p90_db != null ? ` · 위치 오차 포함 p90 ${fmt(c.position_p90_db, 3)} dB` : ''} + 고정 ${fmt(c.fixed_db, 3)} dB` },
+        fmt(c.total_db, 2)))));
+    }
+    box.append(el('div', { class: 'subhead' }, `채널별 dB Budget — 최악 ${fmt(b.worst_total_db ?? null, 2)} dB (고정 손실 ${fmt(b.fixed_db ?? null, 3)} dB 포함)`), map,
+      el('div', { class: 'muted' }, b.meaning ?? ''));
     return box;
   }
 
@@ -361,7 +414,7 @@ export class ResultsPanel {
 
   private table(candidates: Candidate[]) {
     const selected = this.store.selectedCandidate;
-    const head = el('tr', {}, ...['#', '종류', '역할', '광경로 [mm]', 'η', '비근축 η', '보정 곡면 η', '3w·|κ|', '정렬 민감도 [dB]', '최소 R [mm]'].map((h) => el('th', { title: TITLES[h] ?? '' }, h)));
+    const head = el('tr', {}, ...['#', '종류', '역할', '광경로 [mm]', 'η', '비근축 η', '보정 곡면 η', 'Total [dB]', '3w·|κ|', '정렬 민감도 [dB]', '최소 R [mm]'].map((h) => el('th', { title: TITLES[h] ?? '' }, h)));
     const rows = candidates.map((c) => {
       const kmax = c.metrics.max_abs_curvature_per_m;
       const row = el('tr', { class: c.id === selected?.id ? 'selected' : '', 'data-candidate': c.id, title: c.id },
@@ -375,6 +428,8 @@ export class ResultsPanel {
           class: c.freeform?.constraint ? 'warn' : 'good', title: c.freeform?.constraint ?? '' },
           c.freeform?.status === 'Computed' ? fmt(c.metrics.corrected_nonparaxial_overlap ?? null, 4) + (c.freeform.constraint ? ' ⚠' : '')
             : c.freeform?.status ? `${fmt(c.metrics.corrected_nonparaxial_overlap ?? null, 4)} (${c.freeform.status === 'Unconverged' ? '미수렴' : c.freeform.status})` : '—'),
+        el('td', { 'data-total-db': String(c.metrics.total_coupling_db ?? ''), title: 'P9 Total Coupling 손실(편광 평균): Mode η × Fresnel·반사면·Port 끝면·흡수' },
+          fmt(c.metrics.total_coupling_db ?? null, 2)),
         el('td', {}, fmt(c.metrics.max_3w_footprint_curvature, 3)),
         el('td', {}, fmt(c.metrics.worst_pose_mismatch_db, 2)),
         el('td', {}, kmax ? fmt(1000 / kmax, 2) : '∞'));

@@ -79,6 +79,29 @@ export interface DesignDocument {
   tolerances?: Partial<Record<ToleranceKey, number>>;
   array?: ArraySpec | null;
   lens_design?: LensDesignSpec | null;
+  losses?: LossOptions | null;
+}
+
+/** P9: loss budget options (coatings, mirror, Port facets, absorption). */
+export interface LossOptions {
+  lens_coating?: 'uncoated' | 'ar'; block_coating?: 'uncoated' | 'ar';
+  mirror?: 'gold' | 'silver' | 'aluminum' | 'ideal' | 'tir'; ar_reflectance?: number;
+  port_facets?: 'fibre' | 'none' | { source?: number | null; target?: number | null };
+  absorption_db_per_mm?: Partial<Record<'lens' | 'block' | 'ambient' | 'relay', number>>;
+}
+export interface LossItem { item: string; db: number; count: number | null; detail: string }
+export interface LossBudget {
+  status: string; reason?: string; eta_mode?: number; items?: LossItem[];
+  interfaces?: { kind: string; class: string; n1?: number; n2?: number; incidence_deg?: number; T_s: number; T_p: number; T_mean: number; detail: string }[];
+  transmission?: { s_axis: number; t_axis: number; average: number };
+  total_coupling?: { s_axis: number; t_axis: number; average: number };
+  total_db?: { s_axis: number; t_axis: number; average: number };
+  pdl_db?: number | null; polarization_kept?: { s_axis: number; t_axis: number };
+  options?: Record<string, unknown>; meaning?: string;
+}
+export interface ChannelBudget {
+  status: string; reason?: string; candidate_id?: string; fixed_db?: number; fixed_items?: LossItem[]; worst_total_db?: number | null;
+  channels?: { channel: number; mode_db: number | null; position_p90_db: number | null; fixed_db: number; total_db: number | null }[]; meaning?: string;
 }
 
 /** P6a multi-channel array (centre channel = the designed candidate). */
@@ -113,6 +136,7 @@ export interface ArrayReview {
   status: string; reason?: string; channels: number; pitch_um: number; target_pitch_um?: number; centre_eta?: number;
   columns?: number; rows?: number; row_pitch_um?: number | null; kind?: string; crosstalk_bound_db?: number | null;
   tolerance?: ArrayTolerance | null;
+  loss_budget?: ChannelBudget | null;
   candidate_id?: string; recommended_candidate_id?: string; selected_candidate_id?: string | null; score?: number; better?: string;
   candidates?: ArrayCandidateRow[]; meaning?: string;
   shared?: { channels: ArrayChannel[]; worst_eta: number; best_eta: number; uniformity_db: number; widened_by_um: number;
@@ -278,6 +302,8 @@ export interface Candidate {
     normalized_mode_overlap: number | null;
     nonparaxial_overlap?: number | null;
     corrected_nonparaxial_overlap?: number | null;
+    total_coupling?: number | null;
+    total_coupling_db?: number | null;
     mode_mismatch_db: number | null;
     max_projected_beam_radius_um: number;
     max_3w_footprint_curvature: number;
@@ -287,6 +313,7 @@ export interface Candidate {
   };
   status: Record<string, string>;
   scene: CandidateScene;
+  loss_budget?: LossBudget | null;
 }
 
 export interface Issue { path: string; message: string }
