@@ -638,13 +638,50 @@ def _entry(lay, side, design, surfaces):
 
 
 def channel_offsets(spec, lay):
+    """Source-side channel offsets (m) of a 1D or P8 rows × columns array around the designed centre channel."""
     if not spec:
         return [np.zeros(3)]
-    axis = np.array(unit(spec.get('source_axis') or list(lay.s_axis)))
-    axis = axis - (axis @ lay.axis) * lay.axis
-    axis /= np.linalg.norm(axis)
-    n, pitch = spec['channels'], spec['pitch_um'] * 1e-6
-    return [axis * pitch * (i - (n - 1) / 2) for i in range(n)]
+    from .array import grid
+    return [c['source'] for c in grid(spec, lay.axis, lay.s_axis)['channels']]
+
+
+def array_pitches(spec):
+    """(column pitch, row pitch | None, smallest pitch) in metres."""
+    p = spec['pitch_um'] * 1e-6
+    rows = int(spec.get('rows') or 1)
+    rp = (spec.get('row_pitch_um') or spec['pitch_um']) * 1e-6 if rows > 1 else None
+    return p, rp, min(p, rp) if rp else p
+
+
+def neighbour_power(w, radius, distance):
+    """Fraction of a round Gaussian beam (1/e² radius w, centred) that falls on a disk of `radius` centred `distance`
+    away: an upper bound on what a neighbouring lens collects (and so can couple into its Target)."""
+    from scipy.special import i0e
+    lo, hi = max(0.0, distance - 8 * w), min(radius, distance + 8 * w)   # outside: < 1e-55 of the power
+    if hi <= lo:
+        return 0.0
+    rho = np.linspace(lo, hi, 4001)
+    # 4ρ/w² · exp(−2(ρ² + d²)/w²) · I0(4ρd/w²), written with the scaled Bessel function to avoid overflow
+    x = 4 * rho * distance / w ** 2
+    f = 4 * rho / w ** 2 * np.exp(-2 * (rho - distance) ** 2 / w ** 2) * i0e(x)
+    return float(np.trapezoid(f, rho))
+
+
+def target_side_crosstalk(lay, a, b, trim, distance):
+    """Field of one channel at the Target-side lens of its neighbour (wave.neighbour_power)."""
+    _, stack = assemble(lay, a, b, trim)
+    _, st = b.apply(trim[1])
+    mirrored = [_mirror_surface(x, lay.length) for x in st]
+    z_plane = min((x.sag_range()[0] if isinstance(x, wave.Surface) else x.z) for x in mirrored) - wave.SLAB_MARGIN
+    q_s = _port_q(lay.q_source, lay.n_source, a.n_port)
+    return wave.neighbour_power(stack, lay.wavelength, q_s, z_plane, distance, b.radius)
+
+
+def beam_radius_at_lens(side):
+    for key in ('beam_radius_at_surface_um', 'beam_radius_at_lens_um', 'beam_radius_at_end_um'):
+        if side.notes.get(key):
+            return side.notes[key] * 1e-6
+    return side.radius / (DEFAULT_MARGIN * TAIL)
 
 
 def substrate_check(substrate, points):
@@ -762,9 +799,10 @@ def limits(document, lay):
         why = 'max_diameter_um'
     if array and array.get('pitch_um'):
         fill = spec.get('fill', FILL)
-        pitch_r = fill * array['pitch_um'] * 0.5e-6
+        _, _, smallest = array_pitches(array)
+        pitch_r = fill * smallest * 0.5
         if pitch_r < r_max:
-            r_max, why = pitch_r, f'array pitch {array["pitch_um"]:g} µm × fill {fill:g}'
+            r_max, why = pitch_r, f'array pitch {smallest * 1e6:g} µm × fill {fill:g}'
     margin = spec.get('aperture_margin', DEFAULT_MARGIN)
     t_max = (spec.get('max_thickness_um') or DEFAULT_MAX_THICKNESS * 1e6) * 1e-6
     forms = tuple(spec.get('forms') or ('singlet', 'surface', 'bonded'))
@@ -1036,17 +1074,32 @@ def _record(lay, a, b, trim, eta_p, check, entries, violation, margins, spec, ra
     widest = max(a.radius, b.radius) * 2e6
     array = None
     if spec:
-        pitch = spec['pitch_um']
-        spill = max(math.exp(-2 * (pitch * 0.5e-6) ** 2 / (s.radius / (DEFAULT_MARGIN * TAIL)) ** 2) for s in (a, b))
-        tp = spec.get('target_pitch_um')
-        array = {'channels': spec['channels'], 'pitch_um': pitch, 'per_channel_optics': True,
-                 'widest_element_um': widest, 'fits': widest <= pitch * 1.0 + 1e-9,
-                 'target_pitch_matches': tp is None or abs(tp - pitch) < 1e-6,
-                 'worst_eta': eta if (tp is None or abs(tp - pitch) < 1e-6) else None,
-                 'neighbour_spill_bound': spill,
-                 'note': 'identical coaxial channels: every channel has the same η; spill = Gaussian tail beyond '
-                         'half a pitch at the lens'}
-        if not array['target_pitch_matches']:
+        pitch, row_pitch, smallest = array_pitches(spec)
+        # P8: the beam of one channel that falls on the nearest neighbour lens (bound on the crosstalk into it):
+        # Source side from the Port's Gaussian tail; Target side from the field carried through the Source lens and
+        # the glass (rim diffraction of the clipped aperture included)
+        spill_s = neighbour_power(beam_radius_at_lens(a), a.radius, smallest)
+        try:
+            spill_t, n_xt, win_xt = target_side_crosstalk(lay, a, b, trim, smallest)
+        except DomainError:
+            spill_t, n_xt, win_xt = neighbour_power(beam_radius_at_lens(b), b.radius, smallest), None, None
+        spill = max(spill_s, spill_t)
+        tp, trp = spec.get('target_pitch_um'), spec.get('target_row_pitch_um')
+        matches = (tp is None or abs(tp - spec['pitch_um']) < 1e-6) and \
+            (trp is None or abs(trp - (spec.get('row_pitch_um') or spec['pitch_um'])) < 1e-6)
+        rows = int(spec.get('rows') or 1)
+        array = {'channels': spec['channels'] * rows, 'columns': spec['channels'], 'rows': rows,
+                 'pitch_um': spec['pitch_um'], 'row_pitch_um': row_pitch * 1e6 if row_pitch else None,
+                 'per_channel_optics': True, 'widest_element_um': widest, 'fits': widest <= smallest * 1e6 + 1e-9,
+                 'target_pitch_matches': matches, 'worst_eta': eta if matches else None,
+                 'neighbour_spill_bound': spill, 'source_side_spill': spill_s, 'target_side_spill': spill_t,
+                 'crosstalk_field_samples': n_xt, 'crosstalk_window_um': win_xt * 1e6 if win_xt else None,
+                 'crosstalk_bound_db': 10 * math.log10(spill) if spill > 0 else None,
+                 'note': 'identical coaxial channels: every channel has the same nominal η; crosstalk bound = power of '
+                         'one beam that falls on the nearest neighbour lens (that lens can couple at most this much '
+                         'into its Target): Source side from the Gaussian tail, Target side from the radial field '
+                         'carried through the Source lens (rim diffraction included)'}
+        if not matches:
             accepted = False
             violation = violation or 'Target pitch differs from the Source pitch (coaxial lens array needs equal pitch)'
     from . import fabrication
@@ -1073,7 +1126,8 @@ def _record(lay, a, b, trim, eta_p, check, entries, violation, margins, spec, ra
                        'trim': list(trim), 'source': _side_record(a), 'target': _side_record(b),
                        'substrate_margins_um': margins},
         'lens_constraint': violation, 'array_check': array, 'freeform': None, 'ray_transfer_check': None,
-        'alignment': {'status': 'Uncomputed', 'reason': 'P7a: close-lens tolerances come with the P8 array Monte Carlo'},
+        'alignment': {'status': 'Uncomputed', 'reason': 'close-lens position errors: see the array Monte Carlo (P8)'},
+        '_pair': (lay, a, b, tuple(trim)),
         'fit_history': [{'step': 'paraxial pair', 'eta': eta_p}, {'step': 'wave check', 'eta': eta or 0.0}]}
 
 

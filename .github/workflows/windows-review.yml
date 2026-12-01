@@ -7,7 +7,7 @@ permissions:
 jobs:
   bundled-review:
     runs-on: windows-latest
-    timeout-minutes: 210  # tests ≈ 70 min + package check ≈ 80 min on windows-latest (P7b manufacturing study)
+    timeout-minutes: 300  # tests ≈ 100 min + package check ≈ 110 min on windows-latest (P7b·P8, measured 12/1)
     env:
       PYTHONUTF8: '1'
       PYTHONNOUSERSITE: '1'

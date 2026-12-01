@@ -90,15 +90,29 @@ export interface CloseLensSide { form: 'singlet' | 'singlet1' | 'singlet2' | 'su
 export interface CloseLensInfo { forms: string[]; labels: string[]; source: CloseLensSide; target: CloseLensSide;
   substrate_margins_um?: Record<string, number> | null }
 
-export interface ArraySpec { channels: number; pitch_um: number; target_pitch_um?: number | null; source_axis?: Vec3; target_axis?: Vec3 }
+export type PositionErrorKey = 'source_channel_um' | 'lens_channel_um' | 'target_channel_um' | 'array_shift_um' | 'array_axial_um'
+  | 'array_rotation_mrad';
+export interface ArraySpec { channels: number; pitch_um: number; target_pitch_um?: number | null; source_axis?: Vec3; target_axis?: Vec3;
+  rows?: number; row_pitch_um?: number | null; target_row_pitch_um?: number | null; row_axis?: Vec3; target_row_axis?: Vec3;
+  position_errors?: Partial<Record<PositionErrorKey | 'trials', number>> }
 
-export interface ArrayChannel { channel: number; target_channel: number; offset_um: number; eta: number; clipped: number; eta_total: number;
+export interface ArrayChannel { channel: number; row?: number; column?: number; row_offset_um?: number; target_channel: number; offset_um: number; eta: number; clipped: number; eta_total: number;
   loss_db: number; eta_matched: number; landing_um?: number; chief_angle_mrad?: number }
 export interface ArrayCandidateRow { candidate_id: string; family?: string; status: string; reason?: string; centre_eta?: number;
   shared_worst_eta?: number; shared_matched_worst_eta?: number; magnification?: number | null; max_chief_angle_mrad?: number | null;
   channel_order?: string; per_channel_eta?: number | null; widest_element_um?: number; better?: string; score?: number }
+export interface ArrayTolerance {
+  status: string; reason?: string; trials: number; seed: number; channels: number; sigma: Record<PositionErrorKey, number>;
+  provenance: Record<string, { kind: string; source: string }>; nominal_loss_db: number;
+  worst_channel_loss_db: { p50: number; p90: number; p99: number }; all_channels_loss_db: { p50: number; p90: number };
+  extra_loss_db: { worst_p90: number; all_p90: number }; yield_worst_extra: { '0.5_db': number; '1_db': number };
+  per_channel: { channel: number; mean_db: number; p90_db: number }[];
+  contributions: { error: PositionErrorKey; sigma: number; worst_p90_extra_db: number; all_p90_extra_db: number }[]; meaning: string;
+}
 export interface ArrayReview {
   status: string; reason?: string; channels: number; pitch_um: number; target_pitch_um?: number; centre_eta?: number;
+  columns?: number; rows?: number; row_pitch_um?: number | null; kind?: string; crosstalk_bound_db?: number | null;
+  tolerance?: ArrayTolerance | null;
   candidate_id?: string; recommended_candidate_id?: string; selected_candidate_id?: string | null; score?: number; better?: string;
   candidates?: ArrayCandidateRow[]; meaning?: string;
   shared?: { channels: ArrayChannel[]; worst_eta: number; best_eta: number; uniformity_db: number; widened_by_um: number;

@@ -160,11 +160,16 @@ def validate_substrate(substrate):
     return issues
 
 
-ARRAY_KEYS = {'channels', 'pitch_um', 'target_pitch_um', 'source_axis', 'target_axis'}
+ARRAY_KEYS = {'channels', 'pitch_um', 'target_pitch_um', 'source_axis', 'target_axis',
+              'rows', 'row_pitch_um', 'target_row_pitch_um', 'row_axis', 'target_row_axis', 'position_errors'}
+ARRAY_MAX_CHANNELS = 64
+POSITION_ERROR_KEYS = ('source_channel_um', 'lens_channel_um', 'target_channel_um', 'array_shift_um',
+                       'array_axial_um', 'array_rotation_mrad', 'trials')
 
 
 def validate_array(array):
-    """Optional P6a array: N channels at a pitch along each Port's array axis (default: the Source sagittal axis)."""
+    """Optional array (P6a 1D, P8 rows × columns): `channels` columns at `pitch_um` along the column axis (default: the
+    Source sagittal axis) and `rows` rows at `row_pitch_um` along the row axis (default: direction × column axis)."""
     if array is None:
         return []
     if not isinstance(array, dict):
@@ -174,21 +179,37 @@ def validate_array(array):
     if unknown:
         issues.append({'path': 'array', 'message': f'알 수 없는 항목: {", ".join(sorted(unknown))}'})
     n = array.get('channels')
-    if not isinstance(n, int) or isinstance(n, bool) or not 2 <= n <= 32:
-        issues.append({'path': 'array.channels', 'message': '2 이상 32 이하의 정수가 필요합니다'})
-    for key in ('pitch_um', 'target_pitch_um'):
+    rows = array.get('rows', 1)
+    if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= ARRAY_MAX_CHANNELS:
+        issues.append({'path': 'array.channels', 'message': f'1 이상 {ARRAY_MAX_CHANNELS} 이하의 정수가 필요합니다(열 수)'})
+    elif not isinstance(rows, int) or isinstance(rows, bool) or rows < 1:
+        issues.append({'path': 'array.rows', 'message': '1 이상의 정수가 필요합니다(행 수)'})
+    elif not 2 <= n * rows <= ARRAY_MAX_CHANNELS:
+        issues.append({'path': 'array.rows' if 'rows' in array else 'array.channels', 'message': f'채널 수(행 × 열)는 2 이상 {ARRAY_MAX_CHANNELS} 이하여야 합니다'})
+    for key in ('pitch_um', 'target_pitch_um', 'row_pitch_um', 'target_row_pitch_um'):
         value = array.get(key)
-        if key == 'target_pitch_um' and value is None:
+        if key != 'pitch_um' and value is None:
             continue
         if not _finite(value) or not 5 <= value <= 5000:
             issues.append({'path': f'array.{key}', 'message': '5 이상 5000 이하의 수가 필요합니다 [µm]'})
-    for key in ('source_axis', 'target_axis'):
+    for key in ('source_axis', 'target_axis', 'row_axis', 'target_row_axis'):
         value = array.get(key)
         if value is None:
             continue
         if not (isinstance(value, list) and len(value) == 3 and all(_finite(v) for v in value)) or \
                 sum(v * v for v in value) < 1e-12:
             issues.append({'path': f'array.{key}', 'message': '0이 아닌 3차원 벡터가 필요합니다'})
+    errors = array.get('position_errors')
+    if errors is not None:
+        if not isinstance(errors, dict) or set(errors) - set(POSITION_ERROR_KEYS):
+            issues.append({'path': 'array.position_errors', 'message': f'허용 항목: {", ".join(POSITION_ERROR_KEYS)}'})
+        else:
+            for key, value in errors.items():
+                if key == 'trials':
+                    if not isinstance(value, int) or isinstance(value, bool) or not 100 <= value <= 20000:
+                        issues.append({'path': 'array.position_errors.trials', 'message': '100 이상 20000 이하의 정수가 필요합니다'})
+                elif not _finite(value) or not 0 <= value <= 100:
+                    issues.append({'path': f'array.position_errors.{key}', 'message': '0 이상 100 이하의 수가 필요합니다(σ)'})
     return issues
 
 
@@ -346,6 +367,25 @@ def validate_constraints(constraints):
 BODY_KINDS = ('auto', 'halfspace', 'fiber', 'box', 'none')
 BODY_KEYS = ('kind', 'diameter_um', 'width_um', 'height_um', 'length_mm')
 FIBER_DIAMETER_UM = 125.0  # bare single-mode fibre cladding (assumed default; a ferrule is 1250 µm)
+FAU_MARGIN_UM = (1000.0, 500.0)   # FAU block beyond the outer fibres: (V-groove substrate / lid, side) (assumed)
+
+
+def fau_body(document, name):
+    """P8: a fibre array unit (V-groove block and lid) around all channels of one Port: a box whose cross-section
+    covers the channel offsets plus FAU_MARGIN_UM (assumed) along the Port's t and s axes."""
+    from .array import grid
+    port = document['ports'][name]
+    d = _norm3(port['direction'])
+    s_axis = _norm3(port['sagittal_axis'])
+    t_axis = [s_axis[1] * d[2] - s_axis[2] * d[1], s_axis[2] * d[0] - s_axis[0] * d[2], s_axis[0] * d[1] - s_axis[1] * d[0]]
+    g = grid(document['array'], d, s_axis)
+    key = 'source' if name == 'source' else 'target'
+    ht = max(abs(sum(a * b for a, b in zip(c[key], t_axis))) for c in g['channels']) * 1e6
+    hs = max(abs(sum(a * b for a, b in zip(c[key], s_axis))) for c in g['channels']) * 1e6
+    return {'kind': 'box', 'fau': True, 'height_um': float(2 * (ht + FAU_MARGIN_UM[0])),
+            'width_um': float(2 * (hs + FAU_MARGIN_UM[1]))}
+
+
 CHIP_SIZE_UM = 2000.0      # 'box' default cross-section when none is given (assumed)
 
 
@@ -364,6 +404,8 @@ def port_body_spec(document, name):
         kind = 'none'  # the master switch turns every body off
     elif kind == 'auto':
         kind = 'fiber' if is_fiber_port(document['ports'][name]) else 'halfspace'
+        if kind == 'fiber' and document.get('array'):
+            return 'box', {**spec, **fau_body(document, name)}   # P8: an array of fibres sits in a FAU block
     if kind == 'fiber':
         spec.setdefault('diameter_um', FIBER_DIAMETER_UM)
     if kind == 'box':

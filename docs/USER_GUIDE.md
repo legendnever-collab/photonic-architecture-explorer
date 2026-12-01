@@ -89,7 +89,11 @@ Port 끝면 가까이 두는 소형 Lens 구조를 계산합니다. Family 비�
 - Lens 지름은 0.9 × pitch(또는 입력한 최대 지름) 이하입니다. 127 µm FAU → 1.0 mm 유리 → SSC 3 µm(S7-A)는 기판 면 Lens + 독립 Lens로 계산됩니다.
 - 50 µm pitch(S7-A50)는 실패하며, 사유에 "pitch limit"과 함께 그 pitch의 Lens로 평행광이 유지되는 거리와 Port 사이 거리가 나옵니다.
 - 기판 Cavity(Case B, S7-B)를 쓰면 Cavity 상자를 넣습니다. Lens 몸체가 Cavity나 기판 두께 밖으로 나가면 후보에서 빠집니다.
-- 근접장 검산은 원형 Mode만 계산합니다(타원 Mode는 P8).
+- 근접장 검산은 원형 Mode만 계산합니다(타원 Mode는 P10).
+
+**2D 배열(P8)**: 다채널 배열에서 "행 수"를 2 이상으로 하면 FAU가 행 × 열(최대 64채널)이 됩니다. 행은 진행 방향 × 열 방향으로 쌓입니다(Case A에서는 기판 두께 방향).
+근접 Lens 배열이면 Lens 지름은 작은 쪽 pitch로 제한되고, 배열 카드에 이웃 Lens로 들어가는 빛 상한(dB), 위치 오차 Monte Carlo(최악 채널 손실 p50·p90·p99, 수율,
+오차별 기여 표), 채널 지도(채널별 손실 p90, 진할수록 나쁨)가 나옵니다. 위치 오차 σ는 "배열 위치 오차 σ"를 펼쳐 바꿉니다. 기본값은 가정이므로 실제 공정 값으로 바꾸어 보세요.
 
 **제조 방식 비교(P7b)**: 제약 입력의 "제조 방식 7종 비교"를 켜면 유리 MLA, 폴리머 3D 프린트(2PP), 폴리머 NIL, Fiber 끝 GRIN, Si Lens, Glass molding,
 Glass injection molding의 재료·형태·제약으로 각각 설계합니다(수 분 걸림). 결과의 "제조 방식 비교" 카드에 방식마다 Source 쪽·Target 쪽 Lens의 최고 근접장 η와

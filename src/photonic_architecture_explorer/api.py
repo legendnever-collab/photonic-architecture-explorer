@@ -8,7 +8,6 @@ geometry, the explored (a, c) map and plain next-step guidance.
 
 from dataclasses import replace
 
-import math
 
 import numpy as np
 
@@ -623,10 +622,22 @@ def fabrication_review(extra):
 
 
 def close_lens_array(spec, candidate):
-    """P7a: a coaxial close-lens array is per-channel optics with identical channels (no shared element)."""
+    """P7a/P8: a coaxial close-lens array is per-channel optics with identical channels (no shared element); P8 adds the
+    rows × columns geometry, the neighbour-lens crosstalk bound and the position-error Monte Carlo."""
+    from . import array_tolerance, closelens
     check = candidate['array_check']
     eta = check.get('worst_eta')
-    return {'status': 'Computed' if eta is not None else 'Uncomputed', 'channels': spec['channels'],
+    tolerance = None
+    if eta is not None and candidate.get('_pair'):
+        lay, a, b, trim = candidate['_pair']
+        try:
+            tolerance = array_tolerance.study(lay, a, b, trim, closelens.channel_offsets(spec, lay), eta,
+                                              spec.get('position_errors'))
+        except (DomainError, ValueError) as exc:
+            tolerance = {'status': 'Uncomputed', 'reason': str(exc)}
+    rows = int(spec.get('rows') or 1)
+    return {'status': 'Computed' if eta is not None else 'Uncomputed', 'channels': spec['channels'] * rows,
+            'columns': spec['channels'], 'rows': rows, 'row_pitch_um': check.get('row_pitch_um'),
             'pitch_um': spec['pitch_um'], 'candidate_id': candidate['id'], 'selected_candidate_id': candidate['id'],
             'recommended_candidate_id': candidate['id'], 'centre_eta': eta, 'score': eta or 0.0,
             'better': 'per_channel', 'kind': 'close_lens',
@@ -634,8 +645,9 @@ def close_lens_array(spec, candidate):
             'per_channel': {'valid': eta is not None, 'pitch_um': spec['pitch_um'],
                             'widest_element_um': check['widest_element_um'], 'fits': check['fits'], 'eta': eta,
                             'clip_loss_db': 0.0, 'spill_to_neighbour': check['neighbour_spill_bound'],
-                            'spill_db': 10 * math.log10(check['neighbour_spill_bound'])
-                            if check['neighbour_spill_bound'] > 0 else None, 'note': check['note']},
+                            'spill_db': check.get('crosstalk_bound_db'), 'note': check['note']},
+            'crosstalk_bound_db': check.get('crosstalk_bound_db'),
+            'tolerance': tolerance,
             'reason': None if eta is not None else 'Target pitch differs from the Source pitch',
             'candidates': [{'candidate_id': candidate['id'], 'family': 'close_lens', 'status': 'Computed',
                             'per_channel_eta': eta, 'widest_element_um': check['widest_element_um'],
@@ -656,6 +668,8 @@ def array_roles(document, engine_input):
     spec = document.get('array')
     if not spec:
         return ()
+    if int(spec.get('rows') or 1) > 1 and spec.get('channels', 1) > 1:
+        return ('telecentric_both', 'telecentric_s', 'telecentric_t')   # P8: rows × columns
     if spec.get('source_axis'):
         sagittal = np.asarray(adapt_ports(engine_input).source.sagittal, float)
         axis = np.asarray(spec['source_axis'], float)

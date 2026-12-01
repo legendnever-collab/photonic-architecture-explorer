@@ -79,12 +79,15 @@ def substrate_glass(point, normal, thickness):
             'thickness_mm': thickness, 'index_source': {'provenance': provenance, 'source': citation}}
 
 
-def case_a(scenario, title, pitch, channels, gap, glass, target_gap, description, fabrication=None):
+def case_a(scenario, title, pitch, channels, gap, glass, target_gap, description, fabrication=None, rows=1,
+           row_pitch=None):
     """P7a Case A: an SMF FAU faces the side face of a 1.0 mm glass substrate; a PIC SSC sits behind the glass."""
     d = doc(scenario, title, 1310.0, port('smf28-ultra-1310', [0, 0, 0], X),
             port('synthetic-siph-ssc-3um', [gap + glass + target_gap, 0, 0], X), description)
     d['medium_block'] = substrate_glass([gap, 0.0, 0.0], [-1.0, 0.0, 0.0], glass)
     d['array'] = {'channels': channels, 'pitch_um': pitch}
+    if rows > 1:
+        d['array'].update({'rows': rows, 'row_pitch_um': row_pitch or pitch})
     d['constraints'] = {'substrate': {'normal': Z, 'top_mm': 0.5, 'thickness_mm': 1.0}}
     if fabrication:
         d['lens_design'] = {'fabrication': fabrication}
@@ -263,6 +266,22 @@ SCENARIOS = [
      case_b('S7-B', 'S7-B · Case B: glass WG (8 µm, synthetic) → lens on the cavity wall → SSC 3 µm inside the cavity'),
      {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'fabrication_profiles': 7,
       'fabrication_min_computed': 4, 'target': {'status': 'Computed', 'phase': 'P7b'}}),
+    # P8 2D arrays: the same Case A with a multi-row FAU (48 channels as 6 × 8 and 2 × 24)
+    ('S8-A', 'S8-A · Case A 2D: FAU 6×8·127 µm → 1T 기판 옆면 Lens Array → 유리 1.0 mm → SSC 3 µm', 'S8-A.json',
+     'A 48-channel FAU in 6 rows × 8 columns at 127 µm: worst channel, position-error Monte Carlo and crosstalk (P8)',
+     case_a('S8-A', 'S8-A · Case A 2D: SMF FAU 6×8 at 127 µm → lens array on the 1T side face → 1.0 mm glass → SSC 3 µm',
+            pitch=127.0, channels=8, rows=6, gap=0.2, glass=1.0, target_gap=0.15,
+            description='Same Case A geometry as S7-A with six FAU rows stacked along the substrate thickness '
+                        '(rows span 0.635 mm inside the 1.0 mm substrate). PIC SSC array assumed at the same 2D pitch.'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'array_min_score': 0.9,
+      'array_channels': 48, 'max_crosstalk_db': -30.0, 'target': {'status': 'Computed', 'phase': 'P8'}}),
+    ('S8-A2', 'S8-A2 · Case A 2D: FAU 2×24·250 µm', 'S8-A2.json',
+     'The same 48 channels as 2 rows × 24 columns at 250 µm (P8)',
+     case_a('S8-A2', 'S8-A2 · Case A 2D: SMF FAU 2×24 at 250 µm → lens array on the 1T side face → 1.0 mm glass → SSC 3 µm',
+            pitch=250.0, channels=24, rows=2, gap=0.2, glass=1.0, target_gap=0.15,
+            description='Two FAU rows at 250 µm; wider pitch, so larger lenses are allowed (assumed geometry).'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'array_min_score': 0.9,
+      'array_channels': 48, 'max_crosstalk_db': -30.0, 'target': {'status': 'Computed', 'phase': 'P8'}}),
 ]
 
 UNSUPPORTED = []

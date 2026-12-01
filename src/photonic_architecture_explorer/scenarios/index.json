@@ -373,6 +373,42 @@
           "phase": "P7b"
         }
       }
+    },
+    {
+      "id": "S8-A",
+      "title": "S8-A · Case A 2D: FAU 6×8·127 µm → 1T 기판 옆면 Lens Array → 유리 1.0 mm → SSC 3 µm",
+      "file": "S8-A.json",
+      "decision": "A 48-channel FAU in 6 rows × 8 columns at 127 µm: worst channel, position-error Monte Carlo and crosstalk (P8)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "close_lens",
+        "array_min_score": 0.9,
+        "array_channels": 48,
+        "max_crosstalk_db": -30.0,
+        "target": {
+          "status": "Computed",
+          "phase": "P8"
+        }
+      }
+    },
+    {
+      "id": "S8-A2",
+      "title": "S8-A2 · Case A 2D: FAU 2×24·250 µm",
+      "file": "S8-A2.json",
+      "decision": "The same 48 channels as 2 rows × 24 columns at 250 µm (P8)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "close_lens",
+        "array_min_score": 0.9,
+        "array_channels": 48,
+        "max_crosstalk_db": -30.0,
+        "target": {
+          "status": "Computed",
+          "phase": "P8"
+        }
+      }
     }
   ]
 }

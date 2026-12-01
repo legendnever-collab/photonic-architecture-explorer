@@ -79,6 +79,8 @@ aside.right { border-left: 1px solid var(--line); }
 .grid-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
 .grid-table th, .grid-table td { border: 1px solid var(--line); padding: 3px 5px; text-align: left; }
 .grid-table th { background: var(--soft); font-weight: 600; }
+.channel-map { border-collapse: collapse; font-size: 11px; margin: 4px 0; }
+.channel-map td { border: 1px solid var(--line); padding: 2px 4px; text-align: center; min-width: 34px; font-variant-numeric: tabular-nums; }
 .grid-table tr.selected td { background: #ddf4ff; }
 .grid-table tbody tr { cursor: pointer; }
 details summary { cursor: pointer; font-weight: 600; }

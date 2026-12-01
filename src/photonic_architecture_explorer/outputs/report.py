@@ -178,7 +178,10 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
     if arr and arr.get('status') == 'Computed':  # P6a
         better = {'shared': '공유 광학(지정 Target 배열)', 'shared_matched': '공유 광학(Target을 결상 위치에)',
                   'per_channel': '채널별 광학(소자 배열)'}
-        h.append(f'<h2>4b. 다채널 배열 — {arr["channels"]}채널, pitch {arr["pitch_um"]:g} µm</h2>')
+        shape = (f'{arr["rows"]} × {arr["columns"]} = {arr["channels"]}채널, pitch {arr["pitch_um"]:g} × '
+                 f'{arr.get("row_pitch_um") or arr["pitch_um"]:g} µm' if (arr.get('rows') or 1) > 1
+                 else f'{arr["channels"]}채널, pitch {arr["pitch_um"]:g} µm')
+        h.append(f'<h2>4b. 다채널 배열 — {shape}</h2>')
         h.append(f'<p>추천 후보 {escape(str(arr.get("recommended_candidate_id")))}: 최악 채널 η {_n(arr.get("score"))}, '
                  f'{escape(better.get(arr.get("better"), str(arr.get("better"))))}.</p>')
         h.append(_table(['후보', '가운데 η', '공유 최악 η', '공유(결상 위치) 최악 η', '배율', '주광선 최대 각 [mrad]',
@@ -196,6 +199,19 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
         if per.get('valid'):
             h.append(f'<p>채널별 광학: 가장 넓은 소자 {_n(per.get("widest_element_um"), 0)} µm, pitch로 자른 η {_n(per.get("eta"))}, '
                      f'잘림 손실 {_n(per.get("clip_loss_db"), 2)} dB.</p>')
+        if arr.get('crosstalk_bound_db') is not None:
+            h.append(f'<p>이웃 Lens로 들어가는 빛 상한 {_n(arr["crosstalk_bound_db"], 1)} dB '
+                     '(Target 쪽은 Source Lens 테두리 회절을 포함한 Field).</p>')
+        tol = arr.get('tolerance') or {}
+        if tol.get('status') == 'Computed':  # P8
+            w = tol['worst_channel_loss_db']
+            h.append(f'<h3>배열 위치 오차 Monte Carlo ({tol["trials"]}회)</h3>')
+            h.append(f'<p>공칭 손실 {_n(tol["nominal_loss_db"], 3)} dB → 최악 채널 손실 p50 {_n(w["p50"], 2)} · p90 {_n(w["p90"], 2)} · '
+                     f'p99 {_n(w["p99"], 2)} dB, 전체 채널 p90 {_n(tol["all_channels_loss_db"]["p90"], 2)} dB.</p>')
+            h.append(_table(['오차(혼자일 때)', 'σ', '최악 채널 추가 손실 p90 [dB]', '전체 채널 p90 [dB]'],
+                            [[c['error'], _n(c['sigma'], 2), _n(c['worst_p90_extra_db'], 3), _n(c['all_p90_extra_db'], 3)]
+                             for c in tol.get('contributions', [])], numeric=(1, 2, 3)))
+            h.append(f'<p class="meta">{escape(tol.get("meaning", ""))}</p>')
         h.append(f'<p class="meta">{escape(arr.get("meaning", ""))}</p>')
 
     fab = result.get('fabrication')
