@@ -3,6 +3,7 @@
     python scripts/validate_windows_package.py <package dir> --output-dir <dir> [--browser-channel msedge]
 """
 import argparse
+import concurrent.futures
 import json
 import os
 from pathlib import Path
@@ -84,9 +85,12 @@ def main():
             document = scenario_document(entry['id'])
             request = urllib.request.Request(address + 'api/design', data=json.dumps(document).encode('utf-8'),
                                              headers={'Content-Type': 'application/json'})
-            with opener.open(request, timeout=900) as response:  # T6 (Lens + three reflectors) takes > 2 min on CI
-                remote = json.loads(response.read())
-            local = api.design(document)
+            # the packaged server and the checkout engine compute at the same time (P7b scenarios take minutes each)
+            with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                pending = pool.submit(api.design, document)
+                with opener.open(request, timeout=1800) as response:  # T6, S7-A/B (manufacturing study) take minutes
+                    remote = json.loads(response.read())
+                local = pending.result()
             assert remote['status'] == local['status'] == entry['expect']['status'], entry['id']
             assert [c['id'] for c in remote['candidates']] == [c['id'] for c in local['candidates']], entry['id']
             assert stable(remote['engine_report']) == stable(local['engine_report']), entry['id']
