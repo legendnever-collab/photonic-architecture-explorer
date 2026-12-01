@@ -345,6 +345,46 @@ def coupling(stack, wavelength, q_source, q_target, widest, refine=1, wider=1.0)
             'folded_power_fraction': folded, 'samples': grid.n, 'window_radius_um': grid.window_radius * 1e6}
 
 
+def _element_end(e):
+    if isinstance(e, Grin):
+        return e.z + e.length
+    if isinstance(e, Plane):
+        return e.z
+    return e.sag_range()[1]
+
+
+def disk_fraction(r, distance, radius):
+    """Fraction of the circle of radius r (centred on the axis) that lies inside a disk of `radius` centred `distance`
+    off the axis (the azimuthal weight of a radial intensity on an off-axis aperture)."""
+    r = np.asarray(r, float)
+    if distance <= 0:
+        return np.where(r <= radius, 1.0, 0.0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        cos = (r * r + distance * distance - radius * radius) / (2 * r * distance)
+    out = np.where(cos <= -1, 1.0, np.where(cos >= 1, 0.0, np.arccos(np.clip(cos, -1, 1)) / np.pi))
+    return np.where(r <= 0, 1.0 if distance <= radius else 0.0, out)
+
+
+def neighbour_power(stack, wavelength, q_source, z_plane, distance, radius, refine=1, wider=1.0):
+    """P8 crosstalk bound: the field of one channel carried to z_plane (all elements before it, rim diffraction of
+    the clipped apertures included) and the fraction of the launched power that falls on a neighbouring aperture of
+    `radius` centred `distance` off axis. Returns (fraction, samples, window radius)."""
+    if not circular(q_source):
+        raise DomainError('the radial field check needs circular Port modes')
+    part = Stack(z_plane, stack.n_source, [e for e in stack.elements
+                                           if _element_end(e) < z_plane])
+    n_max = max([part.n_source] + [max(e.n_before, e.n_after) for e in part.elements])
+    w_s = _beam_radius(q_source[0], wavelength, part.n_source)
+    window = wider * (distance + radius + 6 * w_s) / (1 - RIM)
+    dr = min(wavelength / (12 * n_max), w_s / 12) / refine
+    n = int(min(MAX_SAMPLES, max(256, 256 * math.ceil(window / dr / 256))))
+    grid = Radial(n, window)
+    E0 = gaussian(grid, q_source[0], wavelength, part.n_source)
+    E, _, _ = run(part, grid, E0, wavelength)
+    weight = disk_fraction(grid.r, distance, radius)
+    return float(np.sum(np.abs(E) ** 2 * grid.weight * weight) / grid.power(E0)), n, window
+
+
 def check(stack, wavelength, q_source, q_target, widest):
     """Coupling with a convergence test (samples doubled; window widened by 25 %)."""
     base = coupling(stack, wavelength, q_source, q_target, widest)

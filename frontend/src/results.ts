@@ -1,6 +1,6 @@
 import { api } from './api';
 import type { Store } from './state';
-import type { AlignmentStats, ArrayReview, Candidate, FabricationReview, FabricationSide, NonparaxialStudy, Result } from './types';
+import type { AlignmentStats, ArrayReview, ArrayTolerance, Candidate, FabricationReview, FabricationSide, NonparaxialStudy, Result } from './types';
 
 type LensReview = NonNullable<Result['lens_review']>;
 import { STATUS_LABEL, el, fmt, nextStep, reasonLabel, familyLabel } from './util';
@@ -161,7 +161,9 @@ export class ResultsPanel {
   /** P4 Family comparison and the automatic choice. */
   /** P6a: the design replicated as an N-channel array (shared optics vs one copy per channel). */
   private arrayCard(a: ArrayReview) {
-    const card = el('section', { class: 'card', 'data-card': 'array' }, el('h3', {}, `다채널 배열 — ${a.channels}채널, pitch ${fmt(a.pitch_um, 0)} µm`));
+    const shape = (a.rows ?? 1) > 1 ? `${a.rows} × ${a.columns ?? a.channels / (a.rows ?? 1)} = ${a.channels}채널, pitch ${fmt(a.pitch_um, 0)} × ${fmt(a.row_pitch_um ?? a.pitch_um, 0)} µm`
+      : `${a.channels}채널, pitch ${fmt(a.pitch_um, 0)} µm`;
+    const card = el('section', { class: 'card', 'data-card': 'array' }, el('h3', {}, `다채널 배열 — ${shape}`));
     if (a.status !== 'Computed') {
       card.append(el('div', { class: 'muted' }, `계산하지 않음: ${a.reason ?? ''}`));
       return card;
@@ -200,9 +202,55 @@ export class ResultsPanel {
           + `pitch로 자른 η ${fmt(p.eta ?? null, 4)}, 잘림 손실 ${fmt(p.clip_loss_db ?? null, 2)} dB, 이웃 소자로 새는 빛 ${p.spill_db == null ? '—' : fmt(p.spill_db, 1) + ' dB'}(상한).`
         : `채널별 광학: ${p.reason ?? ''}`));
     }
+    if (a.kind === 'close_lens') {
+      card.append(el('div', { 'data-array-crosstalk': '' }, `근접 Lens 배열: 모든 채널이 같은 광학(공칭 η 동일). 이웃 Lens로 들어가는 빛 상한 `
+        + `${a.crosstalk_bound_db == null ? '—' : fmt(a.crosstalk_bound_db, 1) + ' dB'} (Target 쪽은 Source Lens 테두리 회절을 포함한 Field로 계산).`));
+    }
+    if (a.tolerance) card.append(this.toleranceBlock(a, a.tolerance));
     card.append(el('div', { class: 'muted' }, '공유 광학은 반사면·Lens를 배열 방향으로 넓혀 모든 채널이 같이 쓰는 경우, 채널별 광학은 가운데 채널 광학을 pitch마다 복제(소자 배열)하는 경우입니다. '
-      + 'η는 Scalar Overlap(잘림 포함)이며 편광·코팅·배열 위치 오차는 계산하지 않습니다.'));
+      + 'η는 Scalar Overlap(잘림 포함)이며 편광·코팅은 계산하지 않습니다. 위치 오차 Monte Carlo는 근접 Lens 배열에만 있습니다.'));
     return card;
+  }
+
+  /** P8: position-error Monte Carlo of a close-lens array: statistics, the largest error terms and a channel map. */
+  private toleranceBlock(a: ArrayReview, t: ArrayTolerance) {
+    const box = el('div', { 'data-array-tolerance': t.status });
+    if (t.status !== 'Computed') {
+      box.append(el('div', { class: 'muted' }, `위치 오차 Monte Carlo 계산하지 않음: ${t.reason ?? ''}`));
+      return box;
+    }
+    const w = t.worst_channel_loss_db;
+    box.append(el('div', { class: 'subhead' }, `배열 위치 오차 Monte Carlo (${t.trials}회, 고정 Seed)`),
+      el('div', { 'data-tolerance-summary': '' }, `공칭 손실 ${fmt(t.nominal_loss_db, 3)} dB → 최악 채널 손실 p50 ${fmt(w.p50, 2)} · p90 ${fmt(w.p90, 2)} · p99 ${fmt(w.p99, 2)} dB, `
+        + `전체 채널 p90 ${fmt(t.all_channels_loss_db.p90, 2)} dB. 추가 손실 p90: 최악 채널 ${fmt(t.extra_loss_db.worst_p90, 2)} dB, 전체 ${fmt(t.extra_loss_db.all_p90, 2)} dB. `
+        + `최악 채널 추가 손실 ≤ 0.5 dB 수율 ${fmt(100 * t.yield_worst_extra['0.5_db'], 1)} %, ≤ 1 dB ${fmt(100 * t.yield_worst_extra['1_db'], 1)} %.`));
+    const label: Record<string, string> = { source_channel_um: 'Source 채널 위치', lens_channel_um: 'Lens 배열 채널 위치', target_channel_um: 'Target 채널 위치',
+      array_shift_um: 'Source 배열 횡이동', array_axial_um: 'Source 배열 축방향', array_rotation_mrad: 'Source 배열 회전' };
+    const head = el('tr', {}, ...['오차(혼자일 때)', 'σ', '근거', '최악 채널 추가 손실 p90 [dB]', '전체 채널 p90 [dB]'].map((h) => el('th', {}, h)));
+    const rows = t.contributions.map((c) => el('tr', { 'data-tolerance-term': c.error }, el('td', {}, label[c.error] ?? c.error),
+      el('td', {}, `${fmt(c.sigma, 2)} ${c.error.endsWith('mrad') ? 'mrad' : 'µm'}`),
+      el('td', { class: 'muted', title: t.provenance[c.error]?.source ?? '' }, t.provenance[c.error]?.kind === 'assumed' ? '가정' : t.provenance[c.error]?.kind ?? ''),
+      el('td', {}, fmt(c.worst_p90_extra_db, 3)), el('td', {}, fmt(c.all_p90_extra_db, 3))));
+    box.append(el('table', { class: 'grid-table' }, el('thead', {}, head), el('tbody', {}, ...rows)));
+    // channel map: p90 loss per channel, rows × columns (row 1 at the top)
+    const cols = a.columns ?? t.channels;
+    const nrows = Math.max(1, Math.round(t.channels / cols));
+    const values = t.per_channel.map((c) => c.p90_db);
+    const lo = Math.min(...values), hi = Math.max(...values);
+    const map = el('table', { class: 'channel-map', 'data-channel-map': `${nrows}x${cols}` });
+    for (let i = 0; i < nrows; i++) {
+      const tr = el('tr', {});
+      for (let j = 0; j < cols; j++) {
+        const c = t.per_channel[i * cols + j];
+        const x = hi > lo ? (c.p90_db - lo) / (hi - lo) : 0;
+        tr.append(el('td', { 'data-channel': String(c.channel), title: `채널 ${c.channel}: 평균 ${fmt(c.mean_db, 3)} dB, p90 ${fmt(c.p90_db, 3)} dB`,
+          style: `background: rgba(220, 120, 40, ${(0.08 + 0.6 * x).toFixed(3)})` }, fmt(c.p90_db, 2)));
+      }
+      map.append(tr);
+    }
+    box.append(el('div', { class: 'subhead' }, `채널 지도 — 채널별 손실 p90 [dB] (${fmt(lo, 2)}~${fmt(hi, 2)})`), map,
+      el('div', { class: 'muted' }, t.meaning));
+    return box;
   }
 
   private familyCard(rows: NonNullable<Result['families']>) {

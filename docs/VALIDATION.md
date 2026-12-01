@@ -277,6 +277,32 @@ S2a-1310-glass 0.958 → 0.956, S4 0.994~0.999 → 0.995~0.999, S4-glass 0.987~0
 **Field 검산 수렴 기준**: 샘플 2배·창 1.25배에서 η 변화 ≤ 3e-3. 단일 Lens 예제는 1e-6 수준, 두 Lens 예제는 SSC 쪽 Lens 테두리 근처에서 1e-3 수준까지 움직였다.
 광선 검산의 1e-4보다 넓은 기준이므로, η가 채택 기준(0.95)이나 Gate(0.90)에서 3e-3 안이면 결과를 경계로 본다.
 
+## P8(2D 배열)에서 추가한 검사
+
+`tests/test_p8_array2d.py`, 시나리오 S8-A·S8-A2, `tests/test_p6a_array.py`(1D 결과 불변).
+
+| 대상 | 검사 | 결과 |
+|---|---|---|
+| 배열 기하 | 2×3 행·열 중심, 행 축 = 진행 × 열, Target pitch 따로 | 1e-15 m |
+| 문서 | 행 × 열 ≤ 64, `position_errors` 범위 | 경로·메시지 |
+| Offset·tilt Overlap | 닫힌 식 대 수치 적분(곡률·크기 다른 q 3쌍), 정렬 시 P7a `overlap_axes` | 1e-9, 1e-12 |
+| 무게중심 추적 | 4f Relay: 점 e → −e(기울기 0), 첫 Lens 편심 δ → 위치 δ·기울기 −δ/f | 1e-15 m |
+| 원판 적분 | 덮는 비율 × 2πr 적분 = 원판 넓이(축 위·밖) | 1e-4 |
+| Gaussian 원판 전력 | 1D Bessel 적분 대 2D 직접 적분 | 0.5 % |
+| Field 원판 전력 | 소자 없을 때 Field = Gaussian w(z) 꼬리 | 2 % |
+| Crosstalk 수렴 | S8-A Target 쪽: 샘플 2배·창 1.3배 | 1.29e-7 → 1.13e-7·1.28e-7(−69 dB ± 0.6) |
+| FAU 몸체 | 6×8·127 µm SMF 배열 상자 크기, 배열 없으면 Fiber 원통 | — |
+| 텔레센트릭 | 행 ≥ 2면 `telecentric_both` 역할 | — |
+
+| 시나리오 | 배치(가정) | 결과 |
+|---|---|---|
+| S8-A | S7-A Case A에 FAU 6행 × 8열·127 µm(행은 기판 두께 방향, 0.635 mm 범위) | 근접 Lens 직결 η 0.9975(48채널 동일), Lens Ø 104 µm, 이웃 Lens 상한 −69 dB. Monte Carlo 2000회: 최악 채널 손실 p50 0.47 · p90 0.77 · p99 1.18 dB, 전체 채널 p90 0.40 dB. 기여 큰 순: Lens 배열 채널 위치 0.1 µm, Source 배열 횡이동 0.5 µm, Source 채널 0.3 µm |
+| S8-A2 | 같은 Case A, 2행 × 24열·250 µm | η 0.9974, Lens Ø 97 µm, −80 dB. 최악 채널 손실 p90 1.18 dB(배열 폭 5.75 mm라 회전 0.2 mrad가 모서리에서 0.58 µm) |
+
+P6a 시나리오는 Target(SMF 배열)이 FAU 블록이 되어 후보 집합이 바뀌었다: S6 0.9787 → 0.9794, S6-127 0.442 → 0.453(Target을 Fiber 원통으로 두면 이전 값 0.4416).
+
+**Gate(P8)**: 6×8·127 µm Case A에서 최악 채널 η 0.9975, p90 손실 0.77 dB, Crosstalk 상한 −69 dB ≤ −30 dB → 통과.
+
 ## P7b(제조 방식)에서 추가한 검사
 
 `tests/test_p7b_fabrication.py`, 시나리오 S7-A·S7-B(`lens_design.fabrication = "all"`), `scripts/check_app.py`(S7-A 제조 방식 카드 7행).

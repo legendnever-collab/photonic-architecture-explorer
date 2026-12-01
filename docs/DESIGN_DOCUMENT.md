@@ -133,23 +133,32 @@ Design Document를 받아 `pae.whatif/1`을 돌려준다. `whatif.rows[]`는 항
 `source_height`, `target_height`)별로 현재 값, 시도한 값과 결과, 후보가 처음 나온 값(`found_mm`), 후보 수와 Family를 담는다.
 한 번에 하나만 바꾸고 32 × 32 격자로 탐색하며, 충분 조건이지 최소값의 증명은 아니다. Glass가 없으면 `whatif`는 null이다.
 
-## 다채널 배열 `array` (P6a)
+## 다채널 배열 `array` (P6a 1D, P8 행 × 열)
 
 | 항목 | 내용 |
 |---|---|
-| `channels` | 2~32 채널 |
-| `pitch_um` | Source 채널 간격 [µm], 5~5000 |
-| `target_pitch_um` | Target 채널 간격(생략하면 `pitch_um`) |
-| `source_axis`, `target_axis` | 배열 방향 3D 벡터(생략하면 Source Sagittal 축, Target은 Source와 같은 방향) |
+| `channels` | 열 수. 행 × 열 = 2~64 채널 |
+| `pitch_um` | Source 열 간격 [µm], 5~5000 |
+| `target_pitch_um` | Target 열 간격(생략하면 `pitch_um`) |
+| `source_axis`, `target_axis` | 열 방향 3D 벡터(생략하면 Source Sagittal 축, Target은 Source와 같은 방향) |
+| `rows` | P8. 행 수(기본 1) |
+| `row_pitch_um`, `target_row_pitch_um` | P8. 행 간격(생략하면 열 간격, Target은 Source와 같음) |
+| `row_axis`, `target_row_axis` | P8. 행 방향(생략하면 진행 방향 × 열 방향) |
+| `position_errors` | P8. 근접 Lens 배열 Monte Carlo의 σ: `source_channel_um`(0.3), `lens_channel_um`(0.1), `target_channel_um`(0.05), `array_shift_um`(0.5), `array_axial_um`(1.0), `array_rotation_mrad`(0.2), `trials`(2000). 기본값은 G.652 코어 동심도 외에는 가정 |
 
 ```json
-"array": {"channels": 8, "pitch_um": 127.0}
+"array": {"channels": 8, "pitch_um": 127.0, "rows": 6, "row_pitch_um": 127.0}
 ```
+
+Fiber Port(자동 몸체가 Fiber 원통)에 `array`가 있으면 Port 몸체는 FAU 블록 상자다: 채널 범위 + 위아래 1.0 mm, 옆 0.5 mm(가정).
 
 결과 `array`: `status`, `recommended_candidate_id`, `score`(추천 후보의 최악 채널 η), `better`(`shared` / `shared_matched` / `per_channel`),
 `candidates[]`(후보별 가운데 η, 공유 최악 η, 결상 위치 최악 η, 결상 배율, 주광선 최대 각, 채널 순서, 채널별 η, 소자 최대 폭),
 `shared.channels[]`(채널별 위치, Target 채널, η, 잘림, 결상 위치, 주광선 각, 결상 위치 η), `shared.crosstalk[]`, `per_channel`(소자 폭, 자른 η, 잘림 손실, 이웃으로 새는 빛).
-배열 문서에서는 두 반사면 탐색이 `telecentric_s`(또는 `telecentric_t`) 역할의 후보를 더 낸다.
+배열 문서에서는 두 반사면 탐색이 `telecentric_s`(또는 `telecentric_t`) 역할의 후보를 더 낸다. 행이 2 이상이면 `telecentric_both`(두 축 중 큰 값 최소)도 낸다.
+P8 결과에 `rows`, `columns`, `row_pitch_um`, 채널별 `row`·`column`·`row_offset_um`·`landing_row_um`이 붙는다.
+근접 Lens 배열 결과는 `crosstalk_bound_db`(이웃 Lens로 들어가는 빛 상한)와 `tolerance`(Monte Carlo: `worst_channel_loss_db` p50·p90·p99,
+`all_channels_loss_db`, `extra_loss_db`, `yield_worst_extra`, `per_channel[]` 평균·p90, `contributions[]` 오차별 단독 기여, `sigma`, `provenance`)를 준다.
 
 ## 근접 Lens `lens_design`와 기판 `constraints.substrate` (P7a)
 

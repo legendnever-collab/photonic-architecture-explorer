@@ -1,5 +1,5 @@
 import { clone, type Store } from './state';
-import type { ArraySpec, BodyKind, BoxMm, Constraints, LensDesignSpec, PortBodySpec, SubstrateSpec, ToleranceKey, Vec3 } from './types';
+import type { ArraySpec, BodyKind, BoxMm, Constraints, LensDesignSpec, PortBodySpec, PositionErrorKey, SubstrateSpec, ToleranceKey, Vec3 } from './types';
 import { el } from './util';
 
 /** Constraint card: they can only tighten the frozen guards (incidence ≤ 70°). */
@@ -105,7 +105,7 @@ export function constraintsCard(store: Store, rerender: () => void) {
     store.set({ doc: next });
     rerender();
   };
-  card.append(el('div', { class: 'subhead' }, '다채널 배열 (P6a)'));
+  card.append(el('div', { class: 'subhead' }, '다채널 배열 (P6a 1D · P8 행 × 열)'));
   const arrayToggle = el('input', { type: 'checkbox', 'data-key': 'array.on' }) as HTMLInputElement;
   arrayToggle.checked = Boolean(arr);
   arrayToggle.addEventListener('change', () => {
@@ -122,6 +122,27 @@ export function constraintsCard(store: Store, rerender: () => void) {
     card.append(numberRow('array.pitch_um', 'Source pitch [µm]', arr.pitch_um, 1, (v) => setArray((a) => { a.pitch_um = v ?? 250; })));
     card.append(numberRow('array.target_pitch_um', 'Target pitch [µm] (비우면 같음)', arr.target_pitch_um ?? null, 1,
       (v) => setArray((a) => { if (v === null) delete a.target_pitch_um; else a.target_pitch_um = v; })));
+    // P8: rows × columns (e.g. 48 channels as 1×48, 2×24, 6×8) and the position-error Monte Carlo
+    card.append(numberRow('array.rows', '행 수 (P8, 1이면 1D)', arr.rows ?? 1, 1, (v) => setArray((a) => {
+      const r = Math.max(1, Math.round(v ?? 1));
+      if (r > 1) a.rows = r; else { delete a.rows; delete a.row_pitch_um; }
+    })));
+    if ((arr.rows ?? 1) > 1) {
+      card.append(numberRow('array.row_pitch_um', '행 pitch [µm] (비우면 열 pitch)', arr.row_pitch_um ?? null, 1,
+        (v) => setArray((a) => { if (v === null) delete a.row_pitch_um; else a.row_pitch_um = v; })));
+    }
+    card.append(el('div', { class: 'muted' }, `채널 ${(arr.rows ?? 1) * arr.channels}개 (최대 64). 행은 진행 방향 × 열 방향 축으로 쌓입니다.`));
+    const pe = arr.position_errors ?? {};
+    const peRows: [PositionErrorKey, string, number][] = [['source_channel_um', 'Source 채널 위치 σ [µm]', 0.3],
+      ['lens_channel_um', 'Lens 배열 채널 위치 σ [µm]', 0.1], ['target_channel_um', 'Target 채널 위치 σ [µm]', 0.05],
+      ['array_shift_um', 'Source 배열 횡이동 σ [µm]', 0.5], ['array_axial_um', 'Source 배열 축방향 σ [µm]', 1.0],
+      ['array_rotation_mrad', 'Source 배열 회전 σ [mrad]', 0.2]];
+    const peBox = el('details', { 'data-key': 'array.position_errors' }, el('summary', {}, '배열 위치 오차 σ (근접 Lens 배열 Monte Carlo, 기본값은 가정)'));
+    for (const [key, label, fallback] of peRows) {
+      peBox.append(numberRow(`array.position_errors.${key}`, label, pe[key] ?? fallback, key.endsWith('mrad') ? 0.01 : 0.01,
+        (v) => setArray((a) => { a.position_errors = { ...(a.position_errors ?? {}) }; if (v === null) delete a.position_errors[key]; else a.position_errors[key] = v; })));
+    }
+    card.append(peBox);
   }
 
   // P7a: close lenses (lens size from the pitch or a maximum diameter) and the substrate they must stay inside

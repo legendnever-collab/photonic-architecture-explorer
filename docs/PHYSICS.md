@@ -304,6 +304,25 @@ Field 검산은 2 µm 분할 단계(각스펙트럼 반 단계 → 위상 −k�
 **한쪽 면 Lens.** 평면을 Port 쪽에 두고 반대 면 하나로 평행광을 만든다(`fit_collimator`). 가장자리 두께 ≥ 5 µm가 될 때까지 중심 두께를 최대 5번 늘리고,
 그래도 면이 꺾이면(가장자리 < −두께) 실패로 둔다. 저굴절률 재료는 SSC 발산에서 이 조건에 걸리고 Si는 통과한다.
 
+## 2D 배열, 위치 오차, 이웃 Lens Crosstalk (P8)
+
+**배열 기하.** 채널 (i, j)의 Source 위치 = (j − (열−1)/2)·pitch·a + (i − (행−1)/2)·행 pitch·b, a = 열 방향(기본 Sagittal), b = 진행 방향 × a.
+공유 광학은 소자를 a·b 두 방향으로 배열 반폭만큼 넓히고, 채널별 광학은 두 방향 각각 ±pitch/2로 자른다. 근접 Lens 지름 상한은 fill × min(열 pitch, 행 pitch).
+
+**위치 오차 Monte Carlo**(근접 Lens 배열). 시행마다 채널별(Source 코어, Lens 배열 두 개, Target 도파로의 횡위치)과 배열 공통(Source 배열 횡이동·축방향·광축 회전, 회전은
+채널 반경 ρ에서 ρθ)을 Gaussian으로 뽑는다(고정 Seed). Beam 무게중심은 축소 광선 (y, u = nθ)으로 설계 쌍을 지난다: 전파 y += (d/n)u, 면 u −= φ(y − δ)(δ = 그 Lens의 편심),
+GRIN은 같은 ABCD를 (y − δ, u)에. q는 같은 소자를 지나며 축방향 오차만 q를 바꾼다(시행마다 한 번 추적). 결합은 offset Δ·tilt θ가 있는 두 Gaussian의 정확한 Overlap(축마다 닫힌 식):
+
+η₁ = 2√(Re A₁ Re A₂)/|a| · exp(2 Re(b²/4a + c)), A = ik/2q, a = A₁ + A₂*, b = 2A₁Δ − ikθ, c = −A₁Δ².
+
+전체 η = 공칭 근접장 η × η_근축(오차)/η_근축(공칭). 오차별 기여는 그 오차만 켠 같은 Monte Carlo다.
+
+**이웃 Lens Crosstalk 상한.** 한 채널의 빛 중 가장 가까운 이웃 Lens(거리 = 작은 pitch, 반경 = 그 Lens 유효 반경)에 떨어지는 전력. Source 쪽은 Port Gaussian 꼬리의 원판 적분
+∫ 4ρ/w² e^{−2(ρ²+d²)/w²} I₀(4ρd/w²) dρ, Target 쪽은 근접장 Field를 이웃 Target Lens 면 바로 앞까지 넓은 창(d + R + 6w)으로 옮긴 |E(r)|²에
+원판이 반경 r 원을 덮는 비율(arccos 식)을 곱해 적분한다. Source Lens에서 잘린 Beam의 테두리 회절이 여기에 들어간다. 이웃 Lens가 그 빛을 자기 Target으로 모두 보낼 수는 없으므로 상한이다.
+
+**FAU 몸체.** Fiber 배열 Port는 Ø125 µm Fiber 원통 대신 채널 범위 + 위아래 1.0 mm·옆 0.5 mm 상자(V-groove 기판과 Lid, 가정)다.
+
 ## Mode Overlap
 
 η_mode=|∫E_target* E_incident dA|² / (∫|E_target|² dA ∫|E_incident|² dA).

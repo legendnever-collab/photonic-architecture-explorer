@@ -71,6 +71,7 @@ OBJECTIVES = {
     'pareto_alternative': (None, None, 'Pareto 대안'),
     'telecentric_s': ('telecentric_s_per_m', 'min', '배열: Sagittal 텔레센트릭'),
     'telecentric_t': ('telecentric_t_per_m', 'min', '배열: Tangential 텔레센트릭'),
+    'telecentric_both': ('telecentric_both_per_m', 'min', '2D 배열: 두 축 텔레센트릭'),
 }
 INCIDENCE_MARGIN_DEG = 1.0  # room for the ±5 µm / ±1 mrad pose study to stay inside the 70° guard
 CLEARANCE_TAIL_FACTOR = math.sqrt(math.log(1e6) / 2)  # radius outside which a Gaussian carries < 1e-6 of its power (per axis)
@@ -455,6 +456,8 @@ def evaluate_point(ports, constraints, a, c, lam_n, *, branch=None, kappas=None)
             'telecentric_t_per_m': afocal_error([2 * k / x for k, x in zip(kt, cosines)], lengths[1]),
             'telecentric_s_per_m': afocal_error([2 * k * x for k, x in zip(ks, cosines)], lengths[1]),
         }
+        # P8: a 2D array needs both axes afocal
+        metrics['telecentric_both_per_m'] = max(metrics['telecentric_t_per_m'], metrics['telecentric_s_per_m'])
         point = Point(a, c, 'ok', '', key, metrics, (vertices, normals, lengths, (tuple(zip(kt, ks)))))
         if slope > MAX_FOOTPRINT_SLOPE:
             point.status, point.reason = 'domain', '3w projected footprint/curvature exceeds 0.15'

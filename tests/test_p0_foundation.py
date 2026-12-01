@@ -158,6 +158,11 @@ class ScenarioTest(unittest.TestCase):
                             self.assertTrue(row[side]['eta'] is not None or row[side]['reason'])
                     computed = {r['profile'] for r in rows if any(r[x]['status'] == 'Computed' for x in ('source', 'target'))}
                     self.assertGreaterEqual(len(computed), expect.get('fabrication_min_computed', 0))
+                if 'array_channels' in expect:  # P8 2D arrays
+                    self.assertEqual(result['array']['channels'], expect['array_channels'])
+                    self.assertEqual(result['array']['tolerance']['status'], 'Computed')
+                if 'max_crosstalk_db' in expect:
+                    self.assertLessEqual(result['array']['crosstalk_bound_db'], expect['max_crosstalk_db'])
                 if 'array_max_score' in expect:
                     self.assertLess(result['array']['score'], expect['array_max_score'])
                 self.assertIn('phase', expect['target'])

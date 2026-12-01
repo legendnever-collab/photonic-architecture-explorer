@@ -48,6 +48,7 @@ class GeometryTest(unittest.TestCase):
     def test_offsets_are_centred(self):
         class P:  # minimal Port stand-in
             sagittal = (0.0, 1.0, 0.0)
+            direction = (1.0, 0.0, 0.0)
 
         class Ports:
             source = P()
