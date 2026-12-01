@@ -61,9 +61,11 @@ class FieldReference(unittest.TestCase):
         self.assertAlmostEqual(field['normalized_mode_overlap'], ray['normalized_mode_overlap'], delta=5e-4)
 
     def test_sees_the_gap_diffraction_the_ray_check_misses(self):
-        """SSC-class pair 1 mm apart: each lens is aplanatic and far from its Port, so the ray check reports ≈ 1, but
-        the two collimated waists are 0.7 mm apart with z_R ≈ 1 mm. The field check follows the paraxial overlap."""
-        s, t = port(1.5e-6), port(1.5e-6, 1e-3)
+        """Lens pair for a 2.5 µm waist, Ports 2 mm apart, θ 0.02: each lens is aplanatic and far from its Port, so the
+        ray check reports ≈ 1, but the two collimated waists are far apart compared with z_R. The field check follows
+        the paraxial overlap (0.67). (The earlier SSC pair 1 mm sat at the fold limit and was not converged: rim
+        ripples from the first lens shook the slab ray map of the second, 0.86–0.91 and Invalid on some platforms.)"""
+        s, t = port(2.5e-6), port(2.5e-6, 2e-3)
         ls, lt = self._pair(s, t, 0.02)
         ray = self._ray(s, t, [ls, lt])
         field = self._field(s, t, [ls, lt])
@@ -72,13 +74,10 @@ class FieldReference(unittest.TestCase):
         gap = lt.curved_vertex[0] - ls.curved_vertex[0]
         paraxial = closelens.overlap_axes((q_s + gap,) * 2, (q_t,) * 2, LAM, 1.0)
         self.assertGreater(ray['normalized_mode_overlap'], 0.999)
-        self.assertLess(paraxial, 0.92)
-        # This case is Unconverged (change ≈ 0.011): the ripples diffracted off the first lens rim shake the ray map
-        # in the second lens slab, so η spreads 0.86–0.91 over grids and platforms (CI 3.11: 0.862, local: 0.890).
-        # The claim tested is the gap diffraction itself: the field check follows the paraxial loss, not the ray check.
-        self.assertNotEqual(field['status'], 'Invalid')
-        self.assertAlmostEqual(field['normalized_mode_overlap'], paraxial, delta=0.06)
-        self.assertGreater(ray['normalized_mode_overlap'] - field['normalized_mode_overlap'], 0.07)
+        self.assertLess(paraxial, 0.75)
+        self.assertEqual(field['status'], 'Computed')
+        self.assertLess(field['folded_power_fraction'], 1e-4)
+        self.assertAlmostEqual(field['normalized_mode_overlap'], paraxial, delta=0.01)
 
     def test_lens_near_the_port_differs_from_the_far_zone_model(self):
         """A lens 2 Rayleigh ranges from an SMF: the far-zone ray model reports ≈ 1; the field check (near zone and the

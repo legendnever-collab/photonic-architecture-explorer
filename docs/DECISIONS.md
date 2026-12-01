@@ -11,7 +11,7 @@
 - **발견**: SSC 3 µm 발산에서 저굴절률 한쪽 면·단일 면 Lens는 가장자리 두께가 음이 되거나 Ø 상한을 넘는다. Si(n 3.5) 한쪽 면 Lens는 0.998. GRIN 1/4 pitch 263 µm는 S7-A 공기 간격 195 µm보다 길다.
 - **결과**: S7-A 최고 0.998(NIL 면 Lens + Si), S7-B 0.9996. 5종은 설계, 2종은 수치 사유: GRIN(1/4 pitch 263 µm > 공간 195 µm, SSC·WG는 Fiber 아님), Glass molding(Ø ≥ 100 µm 가정 > SSC 쪽 Ø 72~91 µm, 두꺼운 Lens가 공간 밖).
 - **한계**: 프로파일 값은 공개 문헌·가정이며 공정 공차·형상 오차는 손실에 넣지 않았다. 타원 Mode Field 검산, Case B 반사면 결합은 P8로 넘김. 비교는 시나리오당 약 4분.
-  Lens 테두리 회절 무늬가 큰 Field(SSC Lens 쌍 1 mm)는 Slab 광선 사상이 흔들려 Unconverged(0.86~0.91); 해당 P7a 검사를 범위로 바꾸고 P11에서 보강.
+  Lens 테두리 회절 무늬가 큰 Field(SSC Lens 쌍 1 mm)는 Slab 광선 사상이 접힘 한계 경계에서 흔들려(0.86~0.91·Invalid) P7a 검사 예제를 수렴하는 배치로 바꿈. 보강은 P11.
 
 ## 2026-12-01 · P7a 근접 Lens·1T 기판 (`phase/p7a-close-lens`)
 
