@@ -75,8 +75,9 @@ class FieldReference(unittest.TestCase):
         paraxial = closelens.overlap_axes((q_s + gap,) * 2, (q_t,) * 2, LAM, 1.0)
         self.assertGreater(ray['normalized_mode_overlap'], 0.999)
         self.assertLess(paraxial, 0.75)
-        self.assertEqual(field['status'], 'Computed')
-        self.assertLess(field['folded_power_fraction'], 1e-4)
+        info = {k: v for k, v in field.items() if not isinstance(v, (list, dict))}
+        self.assertEqual(field['status'], 'Computed', info)
+        self.assertLess(field['folded_power_fraction'], 1e-4, info)
         self.assertAlmostEqual(field['normalized_mode_overlap'], paraxial, delta=0.01)
 
     def test_lens_near_the_port_differs_from_the_far_zone_model(self):
