@@ -160,6 +160,22 @@ P8 결과에 `rows`, `columns`, `row_pitch_um`, 채널별 `row`·`column`·`row_
 근접 Lens 배열 결과는 `crosstalk_bound_db`(이웃 Lens로 들어가는 빛 상한)와 `tolerance`(Monte Carlo: `worst_channel_loss_db` p50·p90·p99,
 `all_channels_loss_db`, `extra_loss_db`, `yield_worst_extra`, `per_channel[]` 평균·p90, `contributions[]` 오차별 단독 기여, `sigma`, `provenance`)를 준다.
 
+## Sampled Field·Grating Port (P10, 선택)
+
+Port에 `field` 또는 `grating` 중 하나를 주면 엔진이 최적 Overlap Gaussian으로 바꿔(위치·방향·MFD·곡률을 덮어씀) 설계하고, Gaussian 성분을 손실에 넣는다.
+
+| 항목 | 내용 |
+|---|---|
+| `field.re`, `field.im` | 같은 크기 2D 수 배열(행 = Sagittal, 열 = Tangential, Port 위치가 격자 중심), 8×8 ~ 512×512 |
+| `field.step_t_um`, `field.step_s_um` | 샘플 간격 [µm] |
+| `grating.period_um`, `n_eff`, `order` | 격자 주기, 유효 굴절률, 차수(기본 −1). 방출각 n sin θ = n_eff + mλ/Λ |
+| `grating.decay_length_um`, `length_um` | 근접장 진폭 감쇠 길이 L_d, 격자 길이 |
+| `grating.mfd_across_um` | 폭 방향 Mode MFD |
+| `grating.surface_normal`, `waveguide_direction` | Chip 면에서 나가는 법선, 도파로 진행 방향. `position_mm`은 격자 위 빔 중심 |
+
+결과의 `port_fields.<port>`: `content`(Gaussian 성분), `content_db`, `mfd_um`, `wavefront_curvature_per_m`, `offset_um`, `tilt_mrad`, Grating은 `emission_angle_deg`,
+`emission_direction`, `grating_start_before_centre_um`. 손실 분해에 `field_content` 항목. 근접 Lens는 두 Port 축이 한 점에서 만나면 그곳에 평면 Fold 반사면을 둔다(P10).
+
 ## 손실 `losses` (P9, 선택)
 
 | 항목 | 내용 |

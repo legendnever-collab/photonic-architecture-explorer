@@ -3,6 +3,15 @@
 새 항목을 위에 추가한다. 항목당 10줄 이내: 새로 가능해진 설계 판단, 주요 기술 선택, 남은 한계.
 2026-11-24 이전의 Milestone 기록(M1~M7-R28)은 [history/](history/)에 있다.
 
+## 2026-12-02 · P10 Field Import·Grating (`phase/p10-field-grating`)
+
+- **가능해진 판단**: Mode Solver 등에서 뽑은 Sampled Field나 Grating Coupler(주기·n_eff·감쇠 길이)를 Port로 넣어 설계·손실을 본다. 근접 Lens가 평면 Fold 반사면을 끼고(Case B → 위쪽 PIC Grating),
+  타원 Mode도 근접장으로 검산한다.
+- **기술 선택**: Field는 최적 Overlap Gaussian으로 바꿔 기존 엔진에 넣고 Gaussian 성분만 손실로 곱함(고차 성분의 전파는 안 따라감). 타원 검산은 주축별 원형 계산의 곱(분리 가능 계에서 정확).
+  Fold는 반사면에서 축을 펼쳐 같은 동축 설계·검산을 쓰고 World 좌표만 거울 변환.
+- **결과**: S10-B η 0.9999, Grating 성분 80.11 %(0.96 dB), Total 1.79 dB(무코팅 Lens 0.59, 금 Fold 0.09, WG 끝면 0.15). S10-F Sampled sech SSC 성분 99.4 %, Total 0.79 dB.
+- **한계**: 반사면 Family는 Fold·Field Port와 함께 쓰면 Ambient 경로만(기판 안 Grating 경로 없음). 회전된 타원 Field는 t·s 축에 맞춘 Gaussian으로만 맞춤. 타원 검산은 수차의 축 사이 교차 항 없음.
+
 ## 2026-12-02 · P9 손실·Total Coupling (`phase/p9-losses`)
 
 - **가능해진 판단**: 후보마다 Mode η 외에 Fresnel(무코팅·AR), 반사면 재료(금·은·알루미늄·TIR), Fiber 끝면, 흡수를 곱한 Total Coupling과 편광별 값·PDL·편광 회전을 본다.

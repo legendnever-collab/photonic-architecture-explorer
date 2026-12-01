@@ -91,6 +91,10 @@ Port 끝면 가까이 두는 소형 Lens 구조를 계산합니다. Family 비�
 - 기판 Cavity(Case B, S7-B)를 쓰면 Cavity 상자를 넣습니다. Lens 몸체가 Cavity나 기판 두께 밖으로 나가면 후보에서 빠집니다.
 - 근접장 검산은 원형 Mode만 계산합니다(타원 Mode는 P10).
 
+**Field·Grating Port(P10)**: Port에 Mode Solver의 Sampled Field나 Grating Coupler 값을 문서(JSON)로 넣으면 최적 Gaussian으로 바꿔 설계하고,
+"Port Field·Grating" 카드에 Gaussian 성분(균일 격자는 약 80 %)과 등가 MFD·방출각이 나옵니다. 근접 Lens는 두 Port 축이 한 점에서 만나면(예: Case B에서 위쪽 PIC Grating)
+그 점에 평면 Fold 반사면을 두고 설계합니다. S10-B·S10-F 시나리오를 열어 보세요.
+
 **손실·Total Coupling(P9)**: 제약 입력의 "손실·Total Coupling"에서 Lens 면·기판 면 코팅(무코팅/AR, AR 잔류 반사율), 반사면 재료(금·은·알루미늄·이상·TIR),
 Fiber 끝면 포함 여부, Lens 흡수를 고릅니다. 후보 표의 "Total [dB]"는 Mode η에 이 손실을 곱한 값(편광 평균)이고, 후보를 고르면 "손실 분해" 카드에
 항목별 dB, 편광별 Total·PDL, 면별 투과가 나옵니다. 평면 밖으로 꺾이는 경로는 편광을 돌리므로 Target 축에 남는 비율도 확인하세요. 순위는 여전히 Mode η 기준입니다.

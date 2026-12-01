@@ -59,7 +59,7 @@ export function familyLabel(key: string) {
 const REASONS: [RegExp, string][] = [
   [/^direct_free:/, '두 Port가 한 축 위에 있어 소자 없이 자유 전파로 잇는 배치가 계산되었습니다(반사면 2개 탐색은 실패)'],
   [/^direct_lens_pair:/, '두 Port가 한 축 위에 있어 양쪽 Micro-lens로 잇는 직결 배치가 선택되었습니다'],
-  [/^close_lens:/, '두 Port가 한 축 위에 있고 pitch·기판 제약이 있어, Port 끝면 가까이 둔 소형 Lens(기판 면 Lens·독립 Lens·끝면 접합 Lens) 배치가 선택되었습니다'],
+  [/^close_lens:/, '두 Port가 한 축 위에 있거나 두 축이 한 점에서 만나(평면 Fold 반사면) pitch·기판 제약이 있어, Port 끝면 가까이 둔 소형 Lens(기판 면 Lens·독립 Lens·끝면 접합 Lens) 배치가 선택되었습니다'],
   [/pitch limit/, '근접 Lens: pitch가 정한 Lens 크기로는 평행광이 Port 사이 거리를 가지 못함(회절 한계)'],
   [/best wave-check/, '근접 Lens: 근접장 검산 η가 채택 기준 0.95 미만'],
   [/no close lens fits/, '근접 Lens: Port 앞에 들어갈 Lens 형태가 없음(크기·두께·공간)'],

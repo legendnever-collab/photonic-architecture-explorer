@@ -277,6 +277,25 @@ S2a-1310-glass 0.958 → 0.956, S4 0.994~0.999 → 0.995~0.999, S4-glass 0.987~0
 **Field 검산 수렴 기준**: 샘플 2배·창 1.25배에서 η 변화 ≤ 3e-3. 단일 Lens 예제는 1e-6 수준, 두 Lens 예제는 SSC 쪽 Lens 테두리 근처에서 1e-3 수준까지 움직였다.
 광선 검산의 1e-4보다 넓은 기준이므로, η가 채택 기준(0.95)이나 Gate(0.90)에서 3e-3 안이면 결과를 경계로 본다.
 
+## P10(Field·Grating)에서 추가한 검사
+
+`tests/test_p10_fields.py`, 시나리오 S10-B·S10-F, `scripts/check_app.py`(S10-B Port Field 카드·Field 성분 항목).
+
+| 대상 | 검사 | 결과 |
+|---|---|---|
+| Gaussian 복원(Gate) | 타원·곡률·중심 이동·기울기가 있는 Sampled Gaussian → 변수 복원, 성분 1 | 성분 차이 < 1e-6, w 1e-5, 곡률 1e-4(상대) |
+| 균일 격자(Gate) | 지수 근접장의 Gaussian 성분 대 1D 해석 최적 0.80098 | 0.80111(차이 1.3e-4), 각도 0·10° |
+| 격자 방정식 | sin θ = n_eff − λ/Λ, 방출 안 되는 차수 거절 | 1e-12 |
+| Grating Target | 도착 방향 = −방출, Sagittal = 법선 × 도파로, |E|² 중심 L_d/2 | 1e-12, 0.05 µm |
+| Sampled Port 이동 | 중심 0.5 µm·기울기 5 mrad → Port 위치·방향 | 1e-9 mm, 1e-6 |
+| 타원 근접장(Gate) | 자유 공간·약한 면에서 주축별 검산 대 ABCD Overlap | ≤ 1e-3 |
+| Fold 배치 | 펼친 길이 = l₁ + l₂, 45°, World 사상, 꼬인 축 거절 | 1e-15 m |
+
+| 시나리오 | 배치(합성) | 결과 |
+|---|---|---|
+| S10-B | 유리 WG 끝면(8 µm, Cavity 벽) → 0.4 mm 앞 금 Fold 반사면(입사 50°) → 0.45 mm 위 PIC Grating(Λ 0.4895 µm, n_eff 2.85, L_d 7.6 µm, 방출 10.0°) | 독립 Lens 2개(Ø 97·98 µm, 반사면 양쪽), η 0.9999, Grating 성분 80.11 %, Total 1.79 dB(무코팅 Lens 0.59, 금 0.09, WG 끝면 0.15, 성분 0.96), PDL 0.08 dB |
+| S10-F | S7-A(한 채널)의 SSC를 48×48 sech 프로파일 Sampled Field로 | 성분 99.37 %, 타원 근접장 검산, Total 0.79 dB |
+
 ## P9(손실·Total Coupling)에서 추가한 검사
 
 `tests/test_p9_losses.py`, 모든 Computed 시나리오(선택 후보 손실 분해 Computed, Total = η × T), `scripts/check_app.py`(S7-A 손실 카드·채널별 Budget).

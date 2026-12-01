@@ -69,6 +69,8 @@ class Layout:
     target: Port
     block_label: str = ''
     block_index: float | None = None
+    fold: dict | None = None    # P10: plane fold mirror {'z', 'point', 'normal', 'incidence_deg'} (unfolded frame)
+    ambient: float = 1.0
 
 
 def _native(document, name):
@@ -82,8 +84,51 @@ def _native(document, name):
                 tuple(unit(p['sagittal_axis'])), mode), n
 
 
+def _fold_point(source, target):
+    """P10: where the Source axis meets the Target axis (a plane fold mirror sits there), or None."""
+    p1, d1 = np.array(source.position), np.array(source.direction)
+    p2, d2 = np.array(target.position), np.array(target.direction)
+    w = p1 - p2
+    b = float(d1 @ d2)
+    if abs(1 - b * b) < 1e-9:
+        return None
+    a1 = (b * float(d2 @ w) - float(d1 @ w)) / (1 - b * b)
+    a2 = (float(d2 @ w) - b * float(d1 @ w)) / (1 - b * b)
+    m1, m2 = p1 + a1 * d1, p2 + a2 * d2
+    if np.linalg.norm(m1 - m2) > COAXIAL_LATERAL or a1 <= 0 or a2 >= 0:
+        return None
+    return 0.5 * (m1 + m2), a1, -a2
+
+
+def _crossings(block, document, start, direction, z0, z1):
+    """Block faces crossed by the ray start + direction·τ for 0 < τ < z1 − z0: [(z0 + τ, n_before, n_after, label)]."""
+    if not block:
+        return [], None
+    normal = np.array(unit(block['surface_normal']))
+    point = np.array(block['surface_point_mm']) * 1e-3
+    n_b, n_a = block['index'], document['ambient_index']
+    thick = block['thickness_mm'] * 1e-3 if block.get('thickness_mm') else None
+    label = block.get('label') or 'Glass'
+    slope = -float(direction @ normal)
+    depth0 = -float((start - point) @ normal)
+    out = []
+    if abs(slope) < 1e-12:
+        return out, None
+    span = z1 - z0
+    for level, name in ((0.0, 'surface'), (thick, 'bottom')):
+        if level is None:
+            continue
+        tau = (level - depth0) / slope
+        if 1e-9 < tau < span - 1e-9:
+            if abs(abs(slope) - 1) > 1e-6:   # a crossed face must be normal to the axis
+                return out, 'block face oblique to the Port axis (close lenses support faces normal to the axis)'
+            inside_after = 0 <= depth0 + slope * (tau + 1e-9) <= (thick if thick is not None else math.inf)
+            out.append((z0 + tau, n_a if inside_after else n_b, n_b if inside_after else n_a, f'{label} {name}'))
+    return out, None
+
+
 def layout(document):
-    """Coaxial layout, or (None, reason) when the Ports are not on one axis or a block face is oblique."""
+    """Coaxial layout (P10: or two axes meeting at a plane fold mirror, unfolded), or (None, reason)."""
     source, n_s = _native(document, 'source')
     target, n_t = _native(document, 'target')
     d = np.array(source.direction)
@@ -91,40 +136,40 @@ def layout(document):
     along = float(rel @ d)
     lateral = float(np.linalg.norm(rel - along * d))
     angle = math.acos(max(-1.0, min(1.0, float(d @ np.array(target.direction)))))
+    fold = None
+    target_sag = np.array(target.sagittal)
     if along <= 0 or lateral > COAXIAL_LATERAL or angle > COAXIAL_ANGLE:
-        return None, 'Ports are not on one axis (P7a close lenses are coaxial)'
+        meet = _fold_point(source, target)
+        if meet is None:
+            return None, 'Ports are neither on one axis nor on two axes that meet (close lenses: coaxial or one fold mirror)'
+        point, l1, l2 = meet
+        normal = d - np.array(target.direction)
+        normal /= np.linalg.norm(normal)
+        incidence = math.degrees(math.acos(min(1.0, abs(float(d @ normal)))))
+        fold = {'z': l1, 'point': point, 'normal': normal, 'incidence_deg': incidence}
+        along = l1 + l2
+        target_sag = target_sag - 2 * float(target_sag @ normal) * normal   # unfolded Target axes
     s = np.array(source.sagittal)
     t = np.cross(s, d)
     t /= np.linalg.norm(t)
     ts, tt = (p['waist_radius_m'] for p in target.mode.parameters())
-    if abs(ts - tt) > 1e-3 * max(ts, tt) and abs(abs(float(np.array(target.sagittal) @ s)) - 1) > 1e-6:
+    if abs(ts - tt) > 1e-3 * max(ts, tt) and abs(abs(float(target_sag @ s)) - 1) > 1e-6:
         return None, 'elliptical Target mode rolled against the Source axes'
-    planes, label = [], ''
     block = document.get('medium_block')
-    if block:
-        normal = np.array(unit(block['surface_normal']))
-        point = np.array(block['surface_point_mm']) * 1e-3
-        n_b, n_a = block['index'], document['ambient_index']
-        thick = block['thickness_mm'] * 1e-3 if block.get('thickness_mm') else None
-        label = block.get('label') or 'Glass'
-        slope = -float(d @ normal)             # d(depth)/dz along the axis
-        depth0 = -float((np.array(source.position) - point) @ normal)
-        if abs(slope) < 1e-12:
-            pass  # axis parallel to the faces: the medium is constant along it
-        elif abs(abs(slope) - 1) > 1e-6:
-            return None, 'block face oblique to the Port axis (P7a supports faces normal to the axis)'
-        else:
-            for level, name in ((0.0, 'surface'), (thick, 'bottom')):
-                if level is None:
-                    continue
-                z = (level - depth0) / slope
-                if 1e-9 < z < along - 1e-9:
-                    inside_after = 0 <= depth0 + slope * (z + 1e-9) <= (thick if thick is not None else math.inf)
-                    planes.append((z, n_a if inside_after else n_b, n_b if inside_after else n_a, f'{label} {name}'))
+    label = (block.get('label') or 'Glass') if block else ''
+    if fold is None:
+        planes, why = _crossings(block, document, np.array(source.position), d, 0.0, along)
+    else:
+        planes, why = _crossings(block, document, np.array(source.position), d, 0.0, fold['z'])
+        p2, why2 = _crossings(block, document, fold['point'], np.array(target.direction), fold['z'], along)
+        planes, why = planes + p2, why or why2
+    if why:
+        return None, why
     planes.sort()
     q_t = target.mode.q
     return Layout(source.mode.wavelength, np.array(source.position), d, t, s, along, n_s, n_t, source.mode.q, q_t,
-                  planes, source, target, label, block['index'] if block else None), None
+                  planes, source, target, label, block['index'] if block else None, fold,
+                  document['ambient_index']), None
 
 
 # ----------------------------------------------------------------------------------------------- paraxial
@@ -567,8 +612,22 @@ def fit_pair(lay, src, tgt):
 
 # ----------------------------------------------------------------------------------------------- checks
 def _world(lay, z, radial=None):
+    """World point of the unfolded axis position z (+ a transverse offset); beyond a fold mirror, mirrored."""
     p = lay.origin + lay.axis * z
-    return p if radial is None else p + radial
+    if radial is not None:
+        p = p + radial
+    if lay.fold is not None and z > lay.fold['z']:
+        n = lay.fold['normal']
+        p = p - 2 * float((p - lay.fold['point']) @ n) * n
+    return p
+
+
+def _world_dir(lay, z, v):
+    v = np.asarray(v, float)
+    if lay.fold is not None and z > lay.fold['z']:
+        n = lay.fold['normal']
+        v = v - 2 * float(v @ n) * n
+    return v
 
 
 def lens_entries(lay, src, tgt, trim):
@@ -616,9 +675,9 @@ def _entry(lay, side, design, surfaces):
     phi = np.linspace(0, 2 * math.pi, 49)
     ring = np.outer(np.cos(phi), lay.t_axis) + np.outer(np.sin(phi), lay.s_axis)
     for z in (front[-1], back[-1]):
-        lines.append((((lay.origin + lay.axis * z) + R * ring) * 1e3).tolist())
+        lines.append((np.array([_world(lay, z, R * v) for v in ring]) * 1e3).tolist())
     z_front, z_back = float(front[len(front) // 2]), float(back[len(back) // 2])
-    axis_out = lay.axis if side == 'source' else -lay.axis
+    axis_out = _world_dir(lay, z_front, lay.axis if side == 'source' else -lay.axis)
     flat_z, curved_z = (z_front, z_back) if side == 'source' else (z_back, z_front)
     if design.form == 'surface':
         flat_z, curved_z = float(_profile(surfaces[0], np.array([R]))[0]), surfaces[0].z
@@ -633,7 +692,8 @@ def _entry(lay, side, design, surfaces):
              'material': design.material.get('label') if design.material else lay.block_label,
              'material_source': design.material.get('source') if design.material else None,
              'uncoated_transmission': design.material.get('uncoated_normal_transmission_two_faces') if design.material else None,
-             'form': design.form, 'outline_mm': lines}
+             'form': design.form, 'outline_mm': lines, '_z': (min(z_front, z_back, flat_z, curved_z),
+                                                              max(z_front, z_back, flat_z, curved_z))}
     return entry
 
 
@@ -712,10 +772,16 @@ def constraint_check(lay, entries, constraints, document, offsets):
     from .search import body_violation
     points_all = []
     reason = None
+    if lay.fold is not None:   # P10: the lenses stay clear of the fold mirror (its depth along the unfolded axis)
+        half = fold_half_depth(lay, entries, max(e['clear_radius_um'] for e in entries) * 1e-6 if entries else 0.0)
+        for entry in entries:
+            lo, hi = entry['_z']
+            if hi > lay.fold['z'] - half and lo < lay.fold['z'] + half:
+                reason = f"lens {entry['id']} reaches the fold mirror (mirror ±{half * 1e6:.0f} µm along the axis)"
     for entry in entries:
         base = lens_module.body_points(entry)
         for off in offsets:
-            pts = base + off
+            pts = base + _world_dir(lay, entry['_z'][0], off)   # beyond a fold mirror the channel offset is mirrored
             points_all.append(pts)
             if constraints is not None and constraints.bodies is not None and reason is None:
                 bodies = constraints.bodies
@@ -739,6 +805,38 @@ def constraint_check(lay, entries, constraints, document, offsets):
     return reason or sub_reason, margins
 
 
+def fold_half_depth(lay, entries, beam_radius=None):
+    """Half of the fold mirror's extent along the unfolded axis: its in-plane semi-axis (beam × aperture margin /
+    cos θ) × sin θ; at least 10 µm."""
+    th = math.radians(lay.fold['incidence_deg'])
+    r = beam_radius if beam_radius is not None else lay.fold.get('semi_axis_s', 0.0)
+    return max(10e-6, r / max(math.cos(th), 1e-6) * math.sin(th))
+
+
+def fold_mirror_record(lay, q, n):
+    """Scene record of the plane fold mirror (P10), sized from the beam at the mirror × the aperture margin."""
+    th = math.radians(lay.fold['incidence_deg'])
+    w = max(radius(q[0], lay.wavelength, n), radius(q[1], lay.wavelength, n))
+    a_s = DEFAULT_MARGIN * TAIL * w
+    a_t = a_s / max(math.cos(th), 1e-6)
+    lay.fold['semi_axis_s'] = a_s
+    d1 = lay.axis
+    d2 = _world_dir(lay, lay.fold['z'] + 1e-9, lay.axis)
+    s_m = np.cross(d1, d2)
+    s_m = s_m / np.linalg.norm(s_m) if np.linalg.norm(s_m) > 1e-9 else lay.s_axis
+    t_m = np.cross(lay.fold['normal'], s_m)
+    grid = [[((lay.fold['point'] + u * a_t * t_m + v * a_s * s_m) * 1e3).tolist() for v in np.linspace(-1, 1, 9)]
+            for u in np.linspace(-1, 1, 9)]
+    record = {'id': 'F1', 'kind': 'fold', 'vertex_mm': (lay.fold['point'] * 1e3).tolist(),
+              'normal': (-lay.fold['normal']).tolist(), 't_axis': t_m.tolist(), 's_axis': s_m.tolist(),
+              'curvature_ts_per_m': [0.0, 0.0], 'radius_of_curvature_ts_mm': [None, None],
+              'half_aperture_ts_mm': [a_t * 1e3, a_s * 1e3], 'incidence_deg': lay.fold['incidence_deg'],
+              'beam_footprint_radius_ts_um': [w / max(math.cos(th), 1e-6) * 1e6, w * 1e6], 'surface_grid_mm': grid}
+    if n > lay.ambient + 1e-9:   # a facet in a denser medium with the ambient behind it
+        record['tir_possible'] = bool(math.sin(th) > lay.ambient / n)
+    return record
+
+
 # ----------------------------------------------------------------------------------------------- scene
 def build_scene(lay, src, tgt, trim, entries):
     par, stack = assemble(lay, src, tgt, trim)
@@ -749,10 +847,9 @@ def build_scene(lay, src, tgt, trim, entries):
     _, _, rows = trace(q_s, src.n_port, par, L, samples=samples)
     lens_ranges = []
     for e in entries:
-        a = (np.array(e['flat_vertex_mm']) * 1e-3 - lay.origin) @ lay.axis
-        b = (np.array(e['curved_vertex_mm']) * 1e-3 - lay.origin) @ lay.axis
-        lens_ranges.append((min(a, b), max(a, b)))
-    cuts = sorted({0.0, L, *(z for r in lens_ranges for z in r), *(z for z, *_ in lay.planes)})
+        lens_ranges.append(e['_z'])
+    fold_z = [lay.fold['z']] if lay.fold is not None else []
+    cuts = sorted({0.0, L, *(z for r in lens_ranges for z in r), *(z for z, *_ in lay.planes), *fold_z})
     cuts = [z for z in cuts if 0 <= z <= L]
 
     def medium(z):
@@ -775,8 +872,10 @@ def build_scene(lay, src, tgt, trim, entries):
         if b - a < 1e-12:
             continue
         mid = 0.5 * (a + b)
-        seg = {'start_mm': list(_world(lay, a) * 1e3), 'end_mm': list(_world(lay, b) * 1e3), 'length_mm': (b - a) * 1e3,
-               'direction': list(lay.axis), 't_axis': list(lay.t_axis), 's_axis': list(lay.s_axis)}
+        end = _world(lay, b) if not (lay.fold is not None and abs(b - lay.fold['z']) < 1e-15) else lay.fold['point']
+        seg = {'start_mm': list(_world(lay, a) * 1e3), 'end_mm': list(end * 1e3), 'length_mm': (b - a) * 1e3,
+               'direction': list(_world_dir(lay, mid, lay.axis)), 't_axis': list(_world_dir(lay, mid, lay.t_axis)),
+               's_axis': list(_world_dir(lay, mid, lay.s_axis))}
         m = medium(mid)
         if m:
             seg['medium'] = m
@@ -789,7 +888,12 @@ def build_scene(lay, src, tgt, trim, entries):
                      'radius_t_um': radius(q[0], lay.wavelength, n) * 1e6,
                      'radius_s_um': radius(q[1], lay.wavelength, n) * 1e6})
     points = [list(_world(lay, z) * 1e3) for z in cuts]
-    return {'mirrors': [], 'lenses': entries,
+    mirrors = []
+    if lay.fold is not None:
+        zf = lay.fold['z']
+        qf, nf = trace(q_s, src.n_port, par, zf)
+        mirrors.append(fold_mirror_record(lay, qf, nf))
+    return {'mirrors': mirrors, 'lenses': entries,
             'path': {'points_mm': points, 'segments': segments, 'total_length_mm': L * 1e3},
             'beam': {'definition': '1/e² intensity radius, paraxial (reduced ABCD through the media), per principal axis',
                      'samples': beam}}

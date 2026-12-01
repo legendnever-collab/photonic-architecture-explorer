@@ -145,7 +145,8 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
     lb = c.get('loss_budget') or {}
     if lb.get('status') == 'Computed':  # P9
         labels = {'mode': 'Mode Overlap', 'port_facets': 'Port 끝면 Fresnel', 'fresnel_lens': 'Lens 면 Fresnel',
-                  'fresnel_block': '기판·Glass 면 Fresnel', 'mirrors': '반사면', 'absorption': '흡수'}
+                  'fresnel_block': '기판·Glass 면 Fresnel', 'mirrors': '반사면', 'absorption': '흡수',
+                  'field_content': 'Field 성분(P10)'}
         rows = [[labels.get(i['item'], i['item']), '' if i['count'] is None else str(i['count']), _n(i['db'], 3), i['detail']]
                 for i in lb['items']]
         t = lb['total_db']

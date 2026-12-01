@@ -416,6 +416,13 @@ def main():
         check(page.locator('[data-kind="mirror"]').count() >= 3, 'T6 three mirrors not drawn', failures)
         page.screenshot(path=str(out / 'p4c_T6_three_reflector.png'))
         page.locator('[data-card="families"]').screenshot(path=str(out / 'p4c_T6_families.png'))
+        load_scenario(page, 'S10-B')   # P10: grating Target behind a fold mirror
+        status = design(page, 600)
+        summary['S10-B_status'] = status
+        check(status == 'Computed' and page.locator('[data-card="port-fields"] tr[data-port-field="target"]').count() == 1,
+              f'S10-B grating Port card: {status}', failures)
+        check(page.locator('[data-card="losses"] tr[data-loss-item="field_content"]').count() == 1, 'S10-B field content item', failures)
+        page.screenshot(path=str(out / 'p10_S10B_grating_fold.png'))
         check(not errors, f'page errors: {errors}', failures)
         summary['page_errors'] = errors
 

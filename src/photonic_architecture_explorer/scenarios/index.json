@@ -375,6 +375,36 @@
       }
     },
     {
+      "id": "S10-B",
+      "title": "S10-B · Case B Fold: 유리 WG → Cavity Lens → 반사면 → PIC Grating",
+      "file": "S10-B.json",
+      "decision": "Grating coupler Port and a plane fold mirror in the close-lens family (P10)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "close_lens",
+        "target": {
+          "status": "Computed",
+          "phase": "P10"
+        }
+      }
+    },
+    {
+      "id": "S10-F",
+      "title": "S10-F · Case A: SMF → 1T 기판 → Sampled Field SSC",
+      "file": "S10-F.json",
+      "decision": "Sampled-field Target Port reduced to its best Gaussian (P10)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "close_lens",
+        "target": {
+          "status": "Computed",
+          "phase": "P10"
+        }
+      }
+    },
+    {
       "id": "S8-A",
       "title": "S8-A · Case A 2D: FAU 6×8·127 µm → 1T 기판 옆면 Lens Array → 유리 1.0 mm → SSC 3 µm",
       "file": "S8-A.json",

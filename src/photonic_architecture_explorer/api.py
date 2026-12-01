@@ -492,7 +492,15 @@ def _map(search):
 
 
 def design(document):
-    issues = validate_document(document)
+    from . import fields
+    issues = fields.validate(document) if isinstance(document, dict) else []
+    port_fields = {}
+    if not issues:   # P10: sampled-field and grating Ports become their best-overlap Gaussian Ports
+        try:
+            document, port_fields = fields.resolve(document)
+        except (fields.FieldError, KeyError, TypeError, ValueError) as exc:
+            issues = [{'path': 'ports', 'message': f'field/grating: {exc}'}]
+    issues = issues or validate_document(document)
     if issues:
         return _invalid(document, issues)
     try:
@@ -582,7 +590,7 @@ def design(document):
     summary = {k: search.get(k) for k in ('status', 'reason', 'grid_points', 'exact_feasible', 'near_match_feasible',
                                           'screening_counts', 'closest_exact', 'elapsed_seconds', 'verification',
                                           'nonparaxial_screen')}
-    loss_review(document, problem, candidates)   # P9: Total Coupling per candidate
+    loss_review(document, problem, candidates, port_fields)   # P9: Total Coupling per candidate
     array_review = array_study(document, candidates, selected_id, ports)
     if array_review and array_review.get('status') == 'Computed':
         array_review['loss_budget'] = channel_budget(array_review, candidates)
@@ -611,11 +619,12 @@ def design(document):
         'engine_report': {**report, 'search': {k: v for k, v in search.items() if k != 'map'}},
         'array': array_review,
         'fabrication': fabrication_review(extra),
+        'port_fields': port_fields or None,
     }
     return _strip_private(result)
 
 
-def loss_review(document, problem, candidates):
+def loss_review(document, problem, candidates, port_fields=None):
     """P9: loss budget (Fresnel, mirrors, Port facets, absorption, polarization) for every candidate with a scene."""
     from . import losses
     block = problem.get('block')
@@ -625,7 +634,7 @@ def loss_review(document, problem, candidates):
         if c.get('scene') is None or eta is None:
             c['loss_budget'] = {'status': 'Uncomputed', 'reason': 'no scene or mode η'}
             continue
-        c['loss_budget'] = losses.budget(c, document, relay, block.index if block else None, eta)
+        c['loss_budget'] = losses.budget(c, document, relay, block.index if block else None, eta, port_fields)
         if c['loss_budget'].get('status') == 'Computed':
             c['metrics']['total_coupling'] = c['loss_budget']['total_coupling']['average']
             c['metrics']['total_coupling_db'] = c['loss_budget']['total_db']['average']

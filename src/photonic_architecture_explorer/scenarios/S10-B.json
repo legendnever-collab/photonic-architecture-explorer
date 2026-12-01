@@ -1,0 +1,140 @@
+{
+  "schema": "pae.design/1",
+  "title": "S10-B · Case B fold: glass guide → cavity lens → fold mirror → PIC grating coupler",
+  "scenario": "S10-B",
+  "description": "Glass guide facet on the cavity wall; a plane fold mirror 0.4 mm into the cavity sends the beam up to a grating coupler on the PIC 0.45 mm above (emission 10.0° from the normal). All placements and the grating are synthetic.",
+  "wavelength_nm": 1310.0,
+  "ambient_index": 1.0,
+  "ports": {
+    "source": {
+      "label": "Glass WG facet on the cavity wall (Synthetic, 8 µm)",
+      "preset": null,
+      "position_mm": [
+        0.0,
+        0,
+        0
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        8.0,
+        8.0
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "synthetic",
+          "source": "Synthetic circular guide mode in fused silica (LDW/IOX class size, not a device)"
+        },
+        "phase": {
+          "provenance": "synthetic",
+          "source": "Flat phase, synthetic assumption"
+        }
+      }
+    },
+    "target": {
+      "label": "PIC grating coupler (Synthetic)",
+      "preset": null,
+      "position_mm": [
+        0.479418579,
+        0.0,
+        0.45
+      ],
+      "direction": [
+        0.173799796,
+        -0.0,
+        0.984781007
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        10.232279924,
+        10.399999865
+      ],
+      "wavefront_curvature_per_m": [
+        0.00011767,
+        0.000356328
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "synthetic",
+          "source": "grating field fit"
+        },
+        "phase": {
+          "provenance": "synthetic",
+          "source": "Flat phase, synthetic assumption"
+        }
+      },
+      "grating": {
+        "period_um": 0.4895,
+        "n_eff": 2.85,
+        "decay_length_um": 7.6,
+        "length_um": 60.0,
+        "mfd_across_um": 10.4,
+        "surface_normal": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "waveguide_direction": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "order": -1,
+        "source": "Synthetic uniform grating (SOI-class n_eff, assumed); exponential near field"
+      }
+    }
+  },
+  "constraints": {
+    "substrate": {
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "top_mm": 0.3,
+      "thickness_mm": 1.0,
+      "cavity_mm": {
+        "min": [
+          0.0,
+          -0.5,
+          -0.6
+        ],
+        "max": [
+          0.8,
+          0.5,
+          0.3
+        ]
+      }
+    }
+  },
+  "losses": {
+    "mirror": "gold",
+    "port_facets": {
+      "source": 1.4468
+    }
+  }
+}
