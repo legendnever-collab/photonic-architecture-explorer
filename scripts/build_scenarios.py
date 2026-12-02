@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 from photonic_architecture_explorer.api import design  # noqa: E402
 from photonic_architecture_explorer.design_document import SCHEMA  # noqa: E402
 from photonic_architecture_explorer.presets import port_from_preset  # noqa: E402
+from photonic_architecture_explorer import fields  # noqa: E402
 
 OUT = ROOT / 'src/photonic_architecture_explorer/scenarios'
 X, Y, Z = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]
@@ -108,6 +109,63 @@ def case_b(scenario, title, depth=0.15, gap=0.4, fabrication='all'):
     if fabrication:
         d['lens_design'] = {'fabrication': fabrication}
     return d
+
+
+def with_resolved(document):
+    """Fill editor placeholders for field / grating Ports (the engine refits them on every run). Only values that do
+    not depend on the optimizer are stored exactly (grating direction and axes); the MFD is rounded to 0.1 µm and the
+    curvature set to 0 — the fitted curvature is ~1e-3 /m (R ~ km) and differs across platforms."""
+    resolved, _ = fields.resolve(document)
+    for name, p in document['ports'].items():
+        if p.get('field') or p.get('grating'):
+            r = resolved['ports'][name]
+            p['mfd_um'] = [round(v, 1) + 0.0 for v in r['mfd_um']]
+            p['wavefront_curvature_per_m'] = [0.0, 0.0]
+            if p.get('grating'):
+                p['direction'] = [round(v, 9) + 0.0 for v in r['direction']]
+                p['sagittal_axis'] = [round(v, 9) + 0.0 for v in r['sagittal_axis']]
+    return document
+
+
+def case_b_grating(scenario, title, mirror_x=0.4, height=0.45):
+    """P10 Case B with a fold: glass-guide facet on the cavity wall → lens(es) → plane fold mirror (gold, in the
+    cavity air) → PIC grating coupler above. The guide mode is given at its facet in air (the facet Fresnel loss is
+    counted with the guide index)."""
+    import math
+    source = synthetic_port('Glass WG facet on the cavity wall (Synthetic, 8 µm)', [8.0, 8.0], [0.0, 0, 0], X,
+                            note='Synthetic circular guide mode in fused silica (LDW/IOX class size, not a device)')
+    grating = {'period_um': 0.4895, 'n_eff': 2.85, 'decay_length_um': 7.6, 'length_um': 60.0, 'mfd_across_um': 10.4,
+               'surface_normal': [0.0, 0.0, -1.0], 'waveguide_direction': [-1.0, 0.0, 0.0], 'order': -1,
+               'source': 'Synthetic uniform grating (SOI-class n_eff, assumed); exponential near field'}
+    theta = fields.grating_angle(grating['period_um'] * 1e-6, grating['n_eff'], 1.31e-6, 1.0)
+    centre = [round(mirror_x + height * math.tan(theta), 6), 0.0, height]   # the grating's guide runs toward −X
+    target = synthetic_port('PIC grating coupler (Synthetic)', [10.0, 10.0], centre, Z, note='grating field fit')
+    target['grating'] = grating
+    d = doc(scenario, title, 1310.0, source, target,
+            f'Glass guide facet on the cavity wall; a plane fold mirror {mirror_x} mm into the cavity sends the beam up '
+            f'to a grating coupler on the PIC {height} mm above (emission {math.degrees(theta):.1f}° from the normal). '
+            'All placements and the grating are synthetic.')
+    d['constraints'] = {'substrate': {'normal': Z, 'top_mm': 0.3, 'thickness_mm': 1.0,
+                                      'cavity_mm': {'min': [0.0, -0.5, -0.6], 'max': [0.8, 0.5, 0.3]}}}
+    d['losses'] = {'mirror': 'gold', 'port_facets': {'source': 1.4468}}
+    return with_resolved(d)
+
+
+def case_a_field(scenario, title, gap=0.2, glass=1.0, target_gap=0.15):
+    """P10 Case A with the SSC given as a sampled field (synthetic sech² intensity profile, 48 × 48)."""
+    import numpy as np
+    d = doc(scenario, title, 1310.0, port('smf28-ultra-1310', [0, 0, 0], X),
+            port('synthetic-siph-ssc-3um', [gap + glass + target_gap, 0, 0], X),
+            'S7-A geometry (one channel) with the SSC mode given as a sampled field instead of a Gaussian.')
+    d['medium_block'] = substrate_glass([gap, 0.0, 0.0], [-1.0, 0.0, 0.0], glass)
+    d['constraints'] = {'substrate': {'normal': Z, 'top_mm': 0.5, 'thickness_mm': 1.0}}
+    step = 0.16
+    u = (np.arange(48) - 23.5) * step
+    a_t, a_s = 1.35, 1.25   # µm: sech(x/a) ~ a slab-guide-like profile with exponential tails (synthetic)
+    field = np.outer(1 / np.cosh(u / a_s), 1 / np.cosh(u / a_t))
+    d['ports']['target']['field'] = {'re': [[round(float(v), 6) for v in row] for row in field], 'step_t_um': step,
+                                     'step_s_um': step, 'source': 'Synthetic sech profile (not a device mode)'}
+    return with_resolved(d)
 
 
 SCENARIOS = [
@@ -266,6 +324,16 @@ SCENARIOS = [
      case_b('S7-B', 'S7-B · Case B: glass WG (8 µm, synthetic) → lens on the cavity wall → SSC 3 µm inside the cavity'),
      {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'fabrication_profiles': 7,
       'fabrication_min_computed': 4, 'target': {'status': 'Computed', 'phase': 'P7b'}}),
+    # P10: a grating-coupler Target behind a fold mirror (Case B) and a sampled-field Target (Case A)
+    ('S10-B', 'S10-B · Case B Fold: 유리 WG → Cavity Lens → 반사면 → PIC Grating', 'S10-B.json',
+     'Grating coupler Port and a plane fold mirror in the close-lens family (P10)',
+     case_b_grating('S10-B', 'S10-B · Case B fold: glass guide → cavity lens → fold mirror → PIC grating coupler'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens',
+      'target': {'status': 'Computed', 'phase': 'P10'}}),
+    ('S10-F', 'S10-F · Case A: SMF → 1T 기판 → Sampled Field SSC', 'S10-F.json',
+     'Sampled-field Target Port reduced to its best Gaussian (P10)',
+     case_a_field('S10-F', 'S10-F · Case A: SMF → 1T glass → SSC given as a sampled field'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'target': {'status': 'Computed', 'phase': 'P10'}}),
     # P8 2D arrays: the same Case A with a multi-row FAU (48 channels as 6 × 8 and 2 × 24)
     ('S8-A', 'S8-A · Case A 2D: FAU 6×8·127 µm → 1T 기판 옆면 Lens Array → 유리 1.0 mm → SSC 3 µm', 'S8-A.json',
      'A 48-channel FAU in 6 rows × 8 columns at 127 µm: worst channel, position-error Monte Carlo and crosstalk (P8)',

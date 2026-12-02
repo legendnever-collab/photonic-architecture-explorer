@@ -225,11 +225,9 @@ def lens_pair(engine_document, ports, info, constraints, tolerances=None):
 
 
 def field_check(ports, lenses):
-    """P7a coaxial field check of Port → lenses → Port (circular modes only; None otherwise)."""
+    """P7a coaxial field check of Port → lenses → Port (P10: elliptical modes per principal axis)."""
     from . import wave
     s, t = ports.source, ports.target
-    if not (wave.circular(s.mode.q) and wave.circular(t.mode.q)):
-        return None
     d = np.asarray(s.direction, float)
     origin = np.asarray(s.position, float)
     n0 = s.mode.index

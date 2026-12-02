@@ -331,9 +331,22 @@ def circular(q):
 
 
 def coupling(stack, wavelength, q_source, q_target, widest, refine=1, wider=1.0):
-    """η (normalized by the launched power), power at the Target plane, clipped and folded power."""
+    """η (normalized by the launched power), power at the Target plane, clipped and folded power.
+
+    P10: elliptical (or astigmatic) modes through the rotationally symmetric stack are evaluated per principal axis:
+    the radial check of the round beam with the t-axis q (and again with the s-axis q) gives η_t² and η_s² of a
+    separable system, so η = √(η_t² · η_s²). Exact for separable (paraxial) propagation; the cross terms of the
+    aberrations between the two axes are not included."""
     if not (circular(q_source) and circular(q_target)):
-        raise DomainError('the radial field check needs circular Port modes (elliptical: P7b)')
+        rt = coupling(stack, wavelength, (q_source[0],) * 2, (q_target[0],) * 2, widest, refine, wider)
+        rs = coupling(stack, wavelength, (q_source[1],) * 2, (q_target[1],) * 2, widest, refine, wider)
+        return {'eta': math.sqrt(rt['eta'] * rs['eta']),
+                'power_at_target': math.sqrt(rt['power_at_target'] * rs['power_at_target']),
+                'clipped_power_fraction': max(rt['clipped_power_fraction'], rs['clipped_power_fraction']),
+                'folded_power_fraction': max(rt['folded_power_fraction'], rs['folded_power_fraction']),
+                'samples': max(rt['samples'], rs['samples']),
+                'window_radius_um': max(rt['window_radius_um'], rs['window_radius_um']),
+                'elliptical': {'eta_t_axis': math.sqrt(rt['eta']), 'eta_s_axis': math.sqrt(rs['eta'])}}
     n_max = max([stack.n_source] + [max(e.n_before, e.n_after) for e in stack.elements])
     grid = choose_grid(stack, wavelength, q_source[0], q_target[0], widest, n_max, refine, wider)
     E0 = gaussian(grid, q_source[0], wavelength, stack.n_source)
@@ -369,8 +382,9 @@ def neighbour_power(stack, wavelength, q_source, z_plane, distance, radius, refi
     """P8 crosstalk bound: the field of one channel carried to z_plane (all elements before it, rim diffraction of
     the clipped apertures included) and the fraction of the launched power that falls on a neighbouring aperture of
     `radius` centred `distance` off axis. Returns (fraction, samples, window radius)."""
-    if not circular(q_source):
-        raise DomainError('the radial field check needs circular Port modes')
+    if not circular(q_source):   # P10: elliptical: the larger of the two principal-axis round beams (conservative)
+        runs = [neighbour_power(stack, wavelength, (q, q), z_plane, distance, radius, refine, wider) for q in q_source]
+        return max(runs, key=lambda r: r[0])
     part = Stack(z_plane, stack.n_source, [e for e in stack.elements
                                            if _element_end(e) < z_plane])
     n_max = max([part.n_source] + [max(e.n_before, e.n_after) for e in part.elements])
@@ -399,4 +413,7 @@ def check(stack, wavelength, q_source, q_target, widest):
             'folded_power_fraction': finer['folded_power_fraction'], 'samples': finer['samples'],
             'window_radius_um': base['window_radius_um'],
             'method': 'radial angular spectrum (order-0 QDHT) between surfaces, exact rays through each thin surface slab',
-            'omits': 'polarization, Fresnel coefficients, diffraction inside the ≲ 30 µm surface slabs'}
+            'omits': 'polarization, Fresnel coefficients, diffraction inside the ≲ 30 µm surface slabs',
+            **({'elliptical': finer['elliptical'],
+                'method_elliptical': 'per principal axis (separable): η = √(η_t² η_s²), aberration cross terms omitted'}
+               if 'elliptical' in finer else {})}

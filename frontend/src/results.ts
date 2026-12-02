@@ -1,6 +1,6 @@
 import { api } from './api';
 import type { Store } from './state';
-import type { AlignmentStats, ArrayReview, ArrayTolerance, Candidate, ChannelBudget, LossBudget, FabricationReview, FabricationSide, NonparaxialStudy, Result } from './types';
+import type { AlignmentStats, ArrayReview, ArrayTolerance, Candidate, ChannelBudget, LossBudget, PortFieldInfo, FabricationReview, FabricationSide, NonparaxialStudy, Result } from './types';
 
 type LensReview = NonNullable<Result['lens_review']>;
 import { STATUS_LABEL, el, fmt, nextStep, reasonLabel, familyLabel } from './util';
@@ -55,6 +55,7 @@ export class ResultsPanel {
     if (chosen?.alignment) this.root.append(this.alignmentCard(chosen));
     if (current.array) this.root.append(this.arrayCard(current.array));
     if (current.fabrication) this.root.append(this.fabricationCard(current.fabrication));
+    if (current.port_fields && Object.keys(current.port_fields).length) this.root.append(this.portFieldCard(current.port_fields));
     if (current.nonparaxial_study?.cases?.length) this.root.append(this.study(current.nonparaxial_study));
     if (current.status === 'Fail' && this.store.state.doc.medium_block) this.root.append(this.whatifCard());
     if (current.search?.screening_counts) {
@@ -255,6 +256,20 @@ export class ResultsPanel {
     return box;
   }
 
+  /** P10: sampled-field / grating Ports and their Gaussian equivalents. */
+  private portFieldCard(info: Record<string, PortFieldInfo>) {
+    const rows = Object.entries(info).map(([name, f]) => el('tr', { 'data-port-field': name },
+      el('td', {}, name === 'source' ? 'Source' : 'Target'), el('td', {}, f.kind === 'grating' ? 'Grating Coupler' : 'Sampled Field'),
+      el('td', {}, `${fmt(100 * f.content, 2)} % (${fmt(f.content_db, 3)} dB)`),
+      el('td', {}, `${fmt(f.mfd_um[0], 2)} × ${fmt(f.mfd_um[1], 2)}`),
+      el('td', {}, f.kind === 'grating' ? `방출 ${fmt(f.emission_angle_deg ?? null, 2)}°, 격자 시작은 빔 중심 ${fmt(f.grating_start_before_centre_um ?? null, 1)} µm 앞`
+        : `중심 이동 ${f.offset_um.map((v) => fmt(v, 2)).join(', ')} µm, 기울기 ${f.tilt_mrad.map((v) => fmt(v, 2)).join(', ')} mrad (${f.samples.join('×')} 샘플)`)));
+    return el('section', { class: 'card', 'data-card': 'port-fields' }, el('h3', {}, 'Port Field·Grating (P10)'),
+      el('table', { class: 'grid-table' }, el('thead', {}, el('tr', {}, ...['Port', '종류', 'Gaussian 성분', '등가 MFD t × s [µm]', '등가 Port'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...rows)),
+      el('div', { class: 'muted' }, '입력한 Field를 가장 잘 겹치는 Gaussian으로 바꿔 설계합니다(위치·방향·MFD·곡률). Gaussian이 아닌 성분은 손실 분해의 "Field 성분" 항목으로 Total에 들어가며, 그 성분이 광학계를 지나며 하는 일은 따라가지 않습니다.'));
+  }
+
   /** P9: loss breakdown and Total Coupling of the selected candidate. */
   private lossCard(c: Candidate, b: LossBudget) {
     const card = el('section', { class: 'card', 'data-card': 'losses' }, el('h3', {}, `손실 분해·Total Coupling — ${c.id}`));
@@ -264,7 +279,7 @@ export class ResultsPanel {
     }
     const label: Record<string, string> = { mode: 'Mode Overlap', port_facets: 'Port 끝면 Fresnel', fresnel_lens: 'Lens 면 Fresnel',
       fresnel_block: '기판·Glass 면 Fresnel', fresnel_relay: '매질 경계 Fresnel', fresnel_ambient: '매질 경계 Fresnel', fresnel_other: '기타 경계 Fresnel',
-      mirrors: '반사면', absorption: '흡수' };
+      mirrors: '반사면', absorption: '흡수', field_content: 'Field 성분(P10)' };
     const total = b.total_db!;
     const rows = b.items!.map((it) => el('tr', { 'data-loss-item': it.item }, el('td', {}, label[it.item] ?? it.item),
       el('td', {}, it.count == null ? '' : String(it.count)), el('td', {}, fmt(it.db, 3)), el('td', { class: 'muted' }, it.detail)));

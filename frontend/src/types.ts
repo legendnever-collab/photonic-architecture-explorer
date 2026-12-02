@@ -363,6 +363,7 @@ export interface Result {
   families?: FamilyRow[];
   array?: ArrayReview | null;
   fabrication?: FabricationReview | null;
+  port_fields?: Record<string, PortFieldInfo> | null;
   lens_review?: { status: string; candidates: Candidate[]; fail_reasons?: string[]; meaning?: string;
     accept_rule?: { min_nonparaxial_overlap: number } } | null;
   search?: {
@@ -372,4 +373,11 @@ export interface Result {
   };
   limitations?: string[];
   uncomputed?: string[];
+}
+
+/** P10: a sampled-field or grating Port reduced to its best-overlap Gaussian. */
+export interface PortFieldInfo {
+  kind: 'field' | 'grating'; content: number; content_db: number; mfd_um: number[]; wavefront_curvature_per_m: number[];
+  offset_um: number[]; tilt_mrad: number[]; tilt_applied_mrad: number; samples: number[]; position_mm: number[]; direction: number[];
+  emission_angle_deg?: number; grating_start_before_centre_um?: number;
 }

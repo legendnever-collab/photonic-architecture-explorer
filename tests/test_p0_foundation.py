@@ -163,7 +163,7 @@ class ScenarioTest(unittest.TestCase):
                     budget = chosen['loss_budget']
                     self.assertEqual(budget['status'], 'Computed', budget.get('reason'))
                     self.assertAlmostEqual(budget['total_coupling']['average'],
-                                           budget['eta_mode'] * budget['transmission']['average'], places=12)
+                                           budget['eta_mode'] * budget['transmission']['average'] * budget['field_content'], places=12)
                     self.assertLessEqual(budget['transmission']['average'], 1.0 + 1e-12)
                 if 'array_channels' in expect:  # P8 2D arrays
                     self.assertEqual(result['array']['channels'], expect['array_channels'])

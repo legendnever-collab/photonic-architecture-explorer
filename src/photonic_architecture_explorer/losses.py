@@ -201,7 +201,7 @@ def _db(t):
     return -10 * math.log10(max(t, 1e-300))
 
 
-def budget(candidate, document, relay, block_index, eta_mode):
+def budget(candidate, document, relay, block_index, eta_mode, port_fields=None):
     """Loss budget of one candidate. `relay`: index of the medium of the relay (ambient or block)."""
     from .design_document import is_fiber_port
     opts = {**DEFAULTS, **(document.get('losses') or {})}
@@ -235,6 +235,13 @@ def budget(candidate, document, relay, block_index, eta_mode):
             T = math.prod(e['T_mean'] for e in groups[key])
             items.append({'item': key, 'db': _db(T), 'count': len(groups[key]),
                           'detail': '; '.join(e['detail'] for e in groups[key][:6]) + ('; …' if len(groups[key]) > 6 else '')})
+    # P10: a sampled-field or grating Port couples through its best-overlap Gaussian; the rest of its field is lost
+    content = 1.0
+    for name, rec in (port_fields or {}).items():
+        content *= rec['content']
+        items.append({'item': 'field_content', 'db': rec['content_db'], 'count': 1,
+                      'detail': f'{name} Port {"Grating" if rec["kind"] == "grating" else "Sampled Field"}의 Gaussian 성분 '
+                                f'{rec["content"] * 100:.2f} %'})
     # polarization: input E along the Source sagittal / tangential axis, through the whole path
     M = np.stack([P @ s0, P @ t0], axis=1)                  # 3 × 2 (columns: output for unit s, t input)
     H = M.conj().T @ M
@@ -242,7 +249,7 @@ def budget(candidate, document, relay, block_index, eta_mode):
     eig = np.linalg.eigvalsh(H)
     t_avg = 0.5 * (T_s + T_t)
     pdl = 10 * math.log10(eig[-1] / eig[0]) if eig[0] > 0 else None
-    total = {'s_axis': eta_mode * T_s, 't_axis': eta_mode * T_t, 'average': eta_mode * t_avg}
+    total = {'s_axis': eta_mode * T_s * content, 't_axis': eta_mode * T_t * content, 'average': eta_mode * t_avg * content}
     # output polarization against the Target Port axes (s input): fraction of power that stays along the Target's
     # corresponding axis — a non-planar fold rotates the polarization
     s_target = np.asarray(document['ports']['target'].get('sagittal_axis') or
@@ -253,7 +260,7 @@ def budget(candidate, document, relay, block_index, eta_mode):
     keep = abs(np.vdot(s_out_axis, e_s)) ** 2 / max(np.vdot(e_s, e_s).real, 1e-300)
     e_t = M[:, 1]
     keep_t = abs(np.vdot(t_out_axis, e_t)) ** 2 / max(np.vdot(e_t, e_t).real, 1e-300)
-    return {'status': 'Computed', 'eta_mode': eta_mode, 'items': items,
+    return {'status': 'Computed', 'eta_mode': eta_mode, 'items': items, 'field_content': content,
             'interfaces': [{k: v for k, v in e.items()} for e in events],
             'transmission': {'s_axis': T_s, 't_axis': T_t, 'average': t_avg},
             'total_coupling': total, 'total_db': {k: _db(v) for k, v in total.items()},

@@ -304,6 +304,23 @@ Field 검산은 2 µm 분할 단계(각스펙트럼 반 단계 → 위상 −k�
 **한쪽 면 Lens.** 평면을 Port 쪽에 두고 반대 면 하나로 평행광을 만든다(`fit_collimator`). 가장자리 두께 ≥ 5 µm가 될 때까지 중심 두께를 최대 5번 늘리고,
 그래도 면이 꺾이면(가장자리 < −두께) 실패로 둔다. 저굴절률 재료는 SSC 발산에서 이 조건에 걸리고 Si는 통과한다.
 
+## Sampled Field·Grating Port, 타원 근접장, Fold 반사면 (P10)
+
+**Sampled Field.** E[s, t](행 = Sagittal, 열 = Tangential, 간격 Δt·Δs)를 G = exp(−Δt²/w_t² − Δs²/w_s² − ik(c_tΔt²/2 + c_sΔs²/2 + θ_t t + θ_s s))와
+겹친 |⟨E, G⟩|²/(⟨E, E⟩⟨G, G⟩)를 최대화한다(초기값: 강도 2차 Moment, 위상 펼침 없이 k_local = −Im(E*∂E)/|E|²의 직선 맞춤, 128 샘플로 거칠게 맞춘 뒤 전체 격자에서 다듬음).
+Port는 그 Gaussian(MFD = 2w, 곡률 c, 중심 이동, 기울기)으로 바뀌고, 최대 Overlap(Gaussian 성분)은 손실 분해에 곱한다.
+
+**Grating Coupler.** 방출각 n_cover sin θ = n_eff + mλ/Λ(m = −1). 균일 격자 근접장은 도파로 방향으로 E ∝ e^{−u/L_d}(0 ≤ u ≤ L_g), 폭 방향 Gaussian이고, 빔에 수직인 면으로
+투영(t = u cos θ)한 뒤 위 맞춤을 쓴다. 지수 꼬리와 Gaussian의 최대 Overlap은 0.80098(1D 해석 최적, Taillaert 2006의 약 80 %)이다. `position_mm`은 격자 위 빔 중심,
+Target은 방출의 반대 방향(상반성)으로 도착하는 빔이다.
+
+**타원 근접장.** 회전 대칭 소자를 지나는 타원(비점) Mode는 t 축 q로 만든 원형 빔과 s 축 q로 만든 원형 빔을 각각 반경 방향 검산해 η = √(η_t² η_s²)로 합친다.
+분리 가능한(근축) 계에서는 정확하며 수차의 두 축 교차 항은 넣지 않는다.
+
+**Fold 반사면.** 두 Port 축이 한 점 M에서 만나면(최근접 거리 ≤ 1 µm, 둘 다 앞쪽) 법선 N ∝ d_s − d_t인 평면 반사면을 M에 두고, Target 쪽을 반사면에 대해 펼쳐
+동축 근접 Lens 설계·근축·근접장 검산을 그대로 쓴다(평면 반사는 펼친 공간에서 항등). World 좌표는 z > z_M에서 x − 2((x − M)·N)N. 반사면 반폭은 빔 × 여유 /cos θ,
+Lens는 반사면 깊이(반폭 × sin θ) 안에 들어가면 안 된다. 반사율·편광은 P9 손실이 처리한다.
+
 ## 손실·Total Coupling (P9)
 
 **Total Coupling = Mode η × T**, T는 후보 Scene 주광선을 따라 만나는 모든 면의 전력 투과의 곱이다(평면파, 주광선 입사각).
