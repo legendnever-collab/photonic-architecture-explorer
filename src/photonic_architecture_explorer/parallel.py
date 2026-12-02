@@ -7,7 +7,7 @@ the same order as the serial loop. Workers: environment variable PAE_WORKERS; ot
 launcher, the fixture builder), and 1 for library use. 1, a single job or any pool failure runs serially in this
 process. Workers use the spawn start method (the same on Windows and Linux): like any spawn pool, the calling
 script must keep its work under `if __name__ == '__main__':`, which is why library use stays serial unless asked.
-Each worker limits its BLAS threads to one.
+Workers keep the parent's BLAS thread setting, so their arithmetic is the parent's.
 """
 
 from __future__ import annotations
@@ -44,17 +44,11 @@ def workers():
     return max(1, min(MAX_WORKERS, (os.cpu_count() or 1) - 1))
 
 
-def _init_worker():
-    for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
-        os.environ.setdefault(key, '1')
-
-
 def _pool():
     global _POOL
     with _LOCK:
         if _POOL is None:
-            _POOL = cf.ProcessPoolExecutor(max_workers=workers(), mp_context=mp.get_context('spawn'),
-                                           initializer=_init_worker)
+            _POOL = cf.ProcessPoolExecutor(max_workers=workers(), mp_context=mp.get_context('spawn'))
             atexit.register(shutdown)
         return _POOL
 

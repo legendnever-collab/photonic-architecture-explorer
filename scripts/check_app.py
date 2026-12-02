@@ -319,6 +319,7 @@ def main():
         page.wait_for_selector('[data-whatif-row="target_depth"]', timeout=240000)
         found = page.get_attribute('[data-whatif-row="target_depth"]', 'data-found')
         summary['S2b_glass_whatif_target_depth_mm'] = found
+        summary['S2b_glass_whatif_rows'] = [r.inner_text() for r in page.locator('[data-whatif-row]').all()]
         check(status == 'Fail' and found not in (None, '') and float(found) <= 0.4, f'S2b-glass what-if: {status} {found}', failures)
         page.locator('[data-card="whatif"]').screenshot(path=str(out / 'p4b_S2b_glass_whatif.png'))
         load_scenario(page, 'S5')

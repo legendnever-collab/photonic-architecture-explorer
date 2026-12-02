@@ -982,10 +982,13 @@ def build_scene(lay, src, tgt, trim, entries):
                 break
             n = e[2]   # surface: n after; GRIN: n0
         return float(n)
+    kept = [cuts[0]]   # P11: a lens face on a block face gives a repeated cut; points, segments and beam rows agree
+    for z in cuts[1:]:
+        if z - kept[-1] >= 1e-12:
+            kept.append(z)
+    cuts = kept
     segments = []
     for a, b in zip(cuts[:-1], cuts[1:]):
-        if b - a < 1e-12:
-            continue
         mid = 0.5 * (a + b)
         end = _world(lay, b) if not (lay.fold is not None and abs(b - lay.fold['z']) < 1e-15) else lay.fold['point']
         seg = {'start_mm': list(_world(lay, a) * 1e3), 'end_mm': list(end * 1e3), 'length_mm': (b - a) * 1e3,
