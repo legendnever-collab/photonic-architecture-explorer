@@ -51,9 +51,9 @@
       "label": "SiPh SSC class · 3 µm (Synthetic)",
       "preset": "synthetic-siph-ssc-3um",
       "position_mm": [
-        1.35,
-        0.0,
-        0.0
+        1.3499999999999999,
+        0,
+        0
       ],
       "direction": [
         1.0,
@@ -66,12 +66,12 @@
         0.0
       ],
       "mfd_um": [
-        4.6814,
-        4.3682
+        4.7,
+        4.4
       ],
       "wavefront_curvature_per_m": [
-        0.0008,
-        -0.0006
+        0.0,
+        0.0
       ],
       "evidence": {
         "placement": {

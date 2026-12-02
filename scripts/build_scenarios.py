@@ -112,14 +112,18 @@ def case_b(scenario, title, depth=0.15, gap=0.4, fabrication='all'):
 
 
 def with_resolved(document):
-    """Fill the Gaussian equivalents of field / grating Ports into the stored document (the engine recomputes them;
-    the values only keep the editor's Port fields meaningful)."""
+    """Fill editor placeholders for field / grating Ports (the engine refits them on every run). Only values that do
+    not depend on the optimizer are stored exactly (grating direction and axes); the MFD is rounded to 0.1 µm and the
+    curvature set to 0 — the fitted curvature is ~1e-3 /m (R ~ km) and differs across platforms."""
     resolved, _ = fields.resolve(document)
     for name, p in document['ports'].items():
         if p.get('field') or p.get('grating'):
-            for key in ('mfd_um', 'wavefront_curvature_per_m', 'direction', 'sagittal_axis', 'position_mm'):
-                # 4 digits: the fit is an optimizer result that differs across platforms at ~1e-7 (and −0.0)
-                p[key] = [round(v, 4) + 0.0 for v in resolved['ports'][name][key]]
+            r = resolved['ports'][name]
+            p['mfd_um'] = [round(v, 1) + 0.0 for v in r['mfd_um']]
+            p['wavefront_curvature_per_m'] = [0.0, 0.0]
+            if p.get('grating'):
+                p['direction'] = [round(v, 9) + 0.0 for v in r['direction']]
+                p['sagittal_axis'] = [round(v, 9) + 0.0 for v in r['sagittal_axis']]
     return document
 
 
@@ -134,7 +138,7 @@ def case_b_grating(scenario, title, mirror_x=0.4, height=0.45):
                'surface_normal': [0.0, 0.0, -1.0], 'waveguide_direction': [-1.0, 0.0, 0.0], 'order': -1,
                'source': 'Synthetic uniform grating (SOI-class n_eff, assumed); exponential near field'}
     theta = fields.grating_angle(grating['period_um'] * 1e-6, grating['n_eff'], 1.31e-6, 1.0)
-    centre = [mirror_x + height * math.tan(theta), 0.0, height]   # the grating's guide runs toward −X
+    centre = [round(mirror_x + height * math.tan(theta), 6), 0.0, height]   # the grating's guide runs toward −X
     target = synthetic_port('PIC grating coupler (Synthetic)', [10.0, 10.0], centre, Z, note='grating field fit')
     target['grating'] = grating
     d = doc(scenario, title, 1310.0, source, target,
