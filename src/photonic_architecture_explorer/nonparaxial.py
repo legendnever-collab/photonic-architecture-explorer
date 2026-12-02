@@ -484,7 +484,7 @@ def guard_study(engine_document, constraints, cases=4):
     # P11: the clearance checks of the next points run in worker processes (chunks of points per job), then the
     # non-paraxial checks of the points the walk will most likely accept; the walk itself takes the points in pool
     # order exactly as one point at a time would (chosen only grows, so a skipped point stays skipped)
-    n = parallel.workers()
+    n = parallel.workers() if parallel.active() else 1
     chunk = 1 if n <= 1 else 48
     i = 0
     while i < len(pool) and len(chosen) < cases:

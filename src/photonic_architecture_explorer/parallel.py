@@ -61,12 +61,33 @@ def shutdown():
             _POOL = None
 
 
+_LOCAL = threading.local()
+
+
+class serial:
+    """Context manager: pmap runs in this thread only (a study with its own time budget, P11)."""
+    def __enter__(self):
+        self.saved = getattr(_LOCAL, 'serial', False)
+        _LOCAL.serial = True
+        return self
+
+    def __exit__(self, *exc):
+        _LOCAL.serial = self.saved
+        return False
+
+
+def active():
+    """True when pmap would use worker processes from this thread."""
+    return (not _BROKEN and not getattr(_LOCAL, 'serial', False) and workers() > 1
+            and mp.parent_process() is None)
+
+
 def pmap(func, jobs):
     """[func(*job) for job in jobs], in worker processes when that can help. func must be a module-level function
     that returns its errors as values (an exception raised inside a worker is re-raised here)."""
     global _BROKEN
     jobs = list(jobs)
-    if _BROKEN or len(jobs) <= 1 or workers() <= 1 or mp.parent_process() is not None:
+    if len(jobs) <= 1 or not active():
         return [func(*job) for job in jobs]
     try:
         futures = [_pool().submit(func, *job) for job in jobs]
