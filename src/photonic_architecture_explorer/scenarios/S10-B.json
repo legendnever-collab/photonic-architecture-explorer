@@ -51,14 +51,14 @@
       "label": "PIC grating coupler (Synthetic)",
       "preset": null,
       "position_mm": [
-        0.479418579,
+        0.4794,
         0.0,
         0.45
       ],
       "direction": [
-        0.173799796,
-        -0.0,
-        0.984781007
+        0.1738,
+        0.0,
+        0.9848
       ],
       "sagittal_axis": [
         0.0,
@@ -66,12 +66,12 @@
         0.0
       ],
       "mfd_um": [
-        10.232279924,
-        10.399999865
+        10.2323,
+        10.4
       ],
       "wavefront_curvature_per_m": [
-        0.00011767,
-        0.000356328
+        0.0001,
+        0.0004
       ],
       "evidence": {
         "placement": {

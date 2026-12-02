@@ -118,7 +118,8 @@ def with_resolved(document):
     for name, p in document['ports'].items():
         if p.get('field') or p.get('grating'):
             for key in ('mfd_um', 'wavefront_curvature_per_m', 'direction', 'sagittal_axis', 'position_mm'):
-                p[key] = [round(v, 9) for v in resolved['ports'][name][key]]
+                # 4 digits: the fit is an optimizer result that differs across platforms at ~1e-7 (and −0.0)
+                p[key] = [round(v, 4) + 0.0 for v in resolved['ports'][name][key]]
     return document
 
 

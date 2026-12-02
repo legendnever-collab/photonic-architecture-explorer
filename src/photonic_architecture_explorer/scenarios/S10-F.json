@@ -52,7 +52,7 @@
       "preset": "synthetic-siph-ssc-3um",
       "position_mm": [
         1.35,
-        -0.0,
+        0.0,
         0.0
       ],
       "direction": [
@@ -66,12 +66,12 @@
         0.0
       ],
       "mfd_um": [
-        4.681377606,
-        4.368230391
+        4.6814,
+        4.3682
       ],
       "wavefront_curvature_per_m": [
-        0.00082799,
-        -0.000584815
+        0.0008,
+        -0.0006
       ],
       "evidence": {
         "placement": {
