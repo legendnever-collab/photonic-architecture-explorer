@@ -223,12 +223,11 @@ def set_bending(lens, flat_curvature):
     lens.flat_curvature, lens.curvature, lens.thickness = flat_curvature, phi2 / (1 - n), thickness
 
 
-def fit_aplanatic(lens, angle):
-    """Both faces aspheric so that the lens is aplanatic for the Port point: rays leave parallel to the
-    axis (equal path) and at height f·sin α (Abbe sine condition), which keeps a Gaussian angular
-    spectrum Gaussian across the aperture. Least squares on meridional rays up to 2.6 × the 1/e² angle (|A|² ≈ 1e-6), so the mapping does not fold inside the beam.
-    Returns the largest residual direction [rad] and height error [m]."""
-    from scipy.optimize import least_squares
+APLANATIC_BENDS = (0.0, 0.3, -0.3, 0.6)   # Port-side curvature × f; the plano-convex start is the collimator
+
+
+def _aplanatic_setup(lens, angle):
+    """Collimator start (mutates lens) and the fit's fixed quantities."""
     fit_collimator(lens)
     top = min(math.asin(MAX_RAY_SINE), APLANATIC_FAN * angle)
     stages = sorted({min(top, k * angle) for k in (1.0, 1.6, 2.2, APLANATIC_FAN)})  # widen the fan step by step
@@ -237,7 +236,10 @@ def fit_aplanatic(lens, angle):
     curved = list(lens.aspheric) + [0.0] * (APLANATIC_TERMS - len(lens.aspheric))
     start = [0.0, lens.conic, *(a * scale ** (2 * i + 1) for i, a in enumerate(curved[:APLANATIC_TERMS], start=1)),
              *([0.0] * APLANATIC_TERMS)]
+    return top, stages, scale, f, start
 
+
+def _aplanatic_functions(lens, angle, top, scale, f):
     def apply(x):
         set_bending(lens, x[0] / f)
         lens.conic = x[1]
@@ -257,6 +259,7 @@ def fit_aplanatic(lens, angle):
 
     def fan(edge):
         return np.linspace(-edge, edge, 2 * APLANATIC_RAYS + 1)
+
     def score(x):
         """Largest exit-direction error of the rays the lens passes; a lens that passes too few rays scores π.
         (A misdirected edge ray is worse than a clipped one, so the least-squares cost alone does not choose.)"""
@@ -270,12 +273,36 @@ def fit_aplanatic(lens, angle):
         reach = float(np.abs(fan(top)[alive]).max())
         short = math.sin(reach) < min(1.0, MIN_APERTURE_FACTOR * math.sin(min(angle, math.pi / 2)))
         return math.pi if short else float(np.abs(direction[alive]).max())
+    return apply, residual, fan, score
+
+
+def _aplanatic_chain(lens, angle, bend):
+    """One bending start of the aplanatic fit: [(score, x)] after each widening stage (independent of the other
+    starts, so the starts run in worker processes, P11)."""
+    from scipy.optimize import least_squares
+    top, stages, scale, f, start = _aplanatic_setup(lens, angle)
+    _, residual, fan, score = _aplanatic_functions(lens, angle, top, scale, f)
+    x = [bend, *start[1:]]
+    out = []
+    for edge in stages:
+        x = least_squares(residual, x, args=(fan(edge),), method='trf', x_scale='jac', max_nfev=600).x
+        out.append((score(x), x))
+    return out
+
+
+def fit_aplanatic(lens, angle):
+    """Both faces aspheric so that the lens is aplanatic for the Port point: rays leave parallel to the
+    axis (equal path) and at height f·sin α (Abbe sine condition), which keeps a Gaussian angular
+    spectrum Gaussian across the aperture. Least squares on meridional rays up to 2.6 × the 1/e² angle (|A|² ≈ 1e-6), so the mapping does not fold inside the beam.
+    Returns the largest residual direction [rad] and height error [m]."""
+    import copy
+    from . import parallel
+    original = copy.deepcopy(lens)
+    top, stages, scale, f, start = _aplanatic_setup(lens, angle)
+    apply, residual, fan, score = _aplanatic_functions(lens, angle, top, scale, f)
     best = None
-    for bend in (0.0, 0.3, -0.3, 0.6):  # Port-side curvature × f; the plano-convex start is the collimator
-        x = [bend, *start[1:]]
-        for edge in stages:
-            x = least_squares(residual, x, args=(fan(edge),), method='trf', x_scale='jac', max_nfev=600).x
-            value = score(x)
+    for chain in parallel.pmap(_aplanatic_chain, [(copy.deepcopy(original), angle, bend) for bend in APLANATIC_BENDS]):
+        for value, x in chain:
             if best is None or value < best[0]:
                 best = (value, x)
     alphas = fan(top)
@@ -580,16 +607,16 @@ def _lens_family_sides(engine_document, constraints, ports, sides, options, case
         report = design_continuous(equivalent, lensed_constraints(constraints, lenses, ports),
                                    include_map=False, nonparaxial_checks=False)
         rows = []
+        jobs = []
         for candidate in report['candidates'][:cases]:
             _, mirrors = candidate_mirrors(candidate, equivalent)
             tuples = [nonparaxial.mirror_tuple(m.vertex, m.normal, getattr(m, 'axis', None) or ports.source.sagittal,
                                                m.curvatures, m.half_aperture) for m in mirrors]
             footprints = [tuple(a / APERTURE_FACTOR for a in m.half_aperture) for m in mirrors]
-            fitted = [copy.deepcopy(l) for l in lenses]
-            try:
-                fit = fit_system(ports, fitted, tuples, footprints)
-            except DomainError as exc:
-                rows.append({'id': candidate['id'], 'status': 'Fail', 'reason': str(exc)})
+            jobs.append((ports, [copy.deepcopy(l) for l in lenses], tuples, footprints))
+        for candidate, (fit, fitted, error) in zip(report['candidates'][:cases], fit_systems(jobs)):
+            if error is not None:
+                rows.append({'id': candidate['id'], 'status': 'Fail', 'reason': error})
                 continue
             rows.append({'id': candidate['id'], 'equivalent_candidate': candidate, 'status': fit['check']['status'],
                          'lens_checks': fit['lens_checks'], 'lens_objects': fitted, 'equivalent_document': equivalent,
@@ -610,6 +637,20 @@ def _lens_family_sides(engine_document, constraints, ports, sides, options, case
             'meaning': ('Micro-lens converters bring the beyond-guard Ports inside the paraxial guard; the two-reflector '
                         'relay is designed between the equivalent Ports, then the whole relay (lens, reflectors, lens) '
                         'is fitted and accepted only by the non-paraxial check (converged, η ≥ 0.95, lens body inside the constraints).')}
+
+
+def _fit_job(ports, lenses, mirror_tuples, footprints):
+    try:
+        return fit_system(ports, lenses, mirror_tuples, footprints), lenses, None
+    except DomainError as exc:
+        return None, lenses, str(exc)
+
+
+def fit_systems(jobs):
+    """P11: fit_system for independent (ports, lenses, mirror_tuples, footprints) jobs, in worker processes when that
+    helps. Returns [(fit or None, fitted lenses, DomainError text or None)] in order; the lenses are the fitted copies."""
+    from . import parallel
+    return parallel.pmap(_fit_job, jobs)
 
 
 def lens_record(lens, port):

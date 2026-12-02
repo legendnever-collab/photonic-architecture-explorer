@@ -168,6 +168,43 @@ def case_a_field(scenario, title, gap=0.2, glass=1.0, target_gap=0.15):
     return with_resolved(d)
 
 
+def literature_faml(scenario, title, spacing=0.6):
+    """P11 literature case 1: Xu et al., Light: Advanced Manufacturing 4, 3 (2023), 3D-printed facet-attached
+    microlenses (FaML) between a single-mode fibre array and edge-coupled SiP waveguides at 1550 nm: SiP mode 2.5 µm
+    MFD, lens resist VanCoreA n = 1.53, uncoated, beams expanded to ~25 µm; measured 1.44 dB per interface (Fresnel
+    ≈ 0.4 dB, edge-coupler transition and mode mismatch ≈ 1.0 dB by the authors). The facet spacing is not given (0.6 mm
+    assumed); the measured beam spots lie 150 µm and 280 µm from the two lens apexes (an apex gap of about 0.43 mm if
+    both spots are one plane), which is compared with the designed lens bodies in VALIDATION."""
+    source = port('smf28-ultra-1550', [0, 0, 0], X)
+    target = synthetic_port('SiP edge coupler (Xu 2023: 2.5 µm MFD)', [2.5, 2.5], [spacing, 0, 0], X,
+                            note='Xu et al. 2023: 2.5 µm MFD at the facet (one value, taken as circular)')
+    d = doc(scenario, title, 1550.0, source, target,
+            f'Two printed lenses (n 1.53, uncoated) on the fibre and SiP facets, {spacing} mm apart (assumed).')
+    d['lens_design'] = {'forms': ['bonded'], 'material_index': 1.53, 'material_label': 'VanCoreA (Xu 2023)',
+                        'material_source': 'Xu et al., Light Adv. Manuf. 2023: n = 1.53 at 1550 nm'}
+    d['losses'] = {'lens_coating': 'uncoated', 'port_facets': {'source': 1.4677, 'target': 1.444}}
+    d['families'] = {'rank': 'total'}   # rank on Total Coupling: the measured value includes the Fresnel losses
+    return d
+
+
+def literature_facet(scenario, title, spacing=0.06):
+    """P11 literature case 2: Dietrich et al., Nature Photonics 12, 241 (2018), lens printed on the SMF facet only,
+    InP DFB laser (1590 nm; MFD 3.0 µm simulated at 1550 nm, tapered, AR-coated) → SMF (10 µm MFD), IP-Dip n = 1.52:
+    measured 0.6 dB (η 88 %), theoretical limit 0.2 dB (Fresnel at the lens–air facet). Modelled at 1550 nm, where
+    the MFDs are given. Working distance not given (assumed here)."""
+    source = synthetic_port('InP laser, tapered + AR (Dietrich 2018: 3.0 µm MFD)', [3.0, 3.0], [0, 0, 0], X,
+                            note='Dietrich et al. 2018: MFD 3.0 µm (one value, taken as circular), AR-coated facet')
+    target = synthetic_port('SMF (Dietrich 2018: 10 µm MFD)', [10.0, 10.0], [spacing, 0, 0], X,
+                            note='Dietrich et al. 2018: SMF MFD 10 µm')
+    d = doc(scenario, title, 1550.0, source, target,
+            f'One printed lens (n 1.52, uncoated) on the SMF facet, laser {spacing} mm away (assumed working distance).')
+    d['lens_design'] = {'forms': ['none', 'bonded'], 'material_index': 1.52, 'material_label': 'IP-Dip (Dietrich 2018)',
+                        'material_source': 'Dietrich et al., Nat. Photon. 2018: n = 1.52'}
+    d['losses'] = {'lens_coating': 'uncoated', 'port_facets': {'target': 1.4677}}
+    d['families'] = {'rank': 'total'}
+    return d
+
+
 SCENARIOS = [
     ('S1', 'S1 · SMF → SMF, 공기 중 90° Fold', 'S1.json', 'Tool sanity check against a known exact-q relay',
      doc('S1', 'S1 · SMF-28 → SMF-28, 90° Fold', 1310.0,
@@ -324,6 +361,15 @@ SCENARIOS = [
      case_b('S7-B', 'S7-B · Case B: glass WG (8 µm, synthetic) → lens on the cavity wall → SSC 3 µm inside the cavity'),
      {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'fabrication_profiles': 7,
       'fabrication_min_computed': 4, 'target': {'status': 'Computed', 'phase': 'P7b'}}),
+    # P11: public-literature comparisons with 3D-printed lenses
+    ('L1-FaML', 'L1 · 문헌 비교: 3D 프린트 FaML, SMF → SiP Edge Coupler (Xu 2023)', 'L1-FaML.json',
+     'Literature case 1: printed lens pair, measured 1.44 dB per interface (P11)',
+     literature_faml('L1-FaML', 'L1 · Literature: 3D-printed FaML pair, SMF → SiP edge coupler (Xu et al. 2023)'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'target': {'status': 'Computed', 'phase': 'P11'}}),
+    ('L2-Facet', 'L2 · 문헌 비교: SMF 끝면 3D 프린트 Lens, Laser → SMF (Dietrich 2018)', 'L2-Facet.json',
+     'Literature case 2: one printed lens on the fibre, measured 0.6 dB (P11)',
+     literature_facet('L2-Facet', 'L2 · Literature: printed lens on the SMF facet, InP laser → SMF (Dietrich et al. 2018)'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'target': {'status': 'Computed', 'phase': 'P11'}}),
     # P10: a grating-coupler Target behind a fold mirror (Case B) and a sampled-field Target (Case A)
     ('S10-B', 'S10-B · Case B Fold: 유리 WG → Cavity Lens → 반사면 → PIC Grating', 'S10-B.json',
      'Grating coupler Port and a plane fold mirror in the close-lens family (P10)',
@@ -399,12 +445,21 @@ def main(argv=None):
     import argparse
     parser = argparse.ArgumentParser(description='Regenerate the scenario fixtures (and optionally the P5 design outputs)')
     parser.add_argument('--outputs', type=Path, help='write every scenario\'s design outputs (P5 Gate) here')
+    parser.add_argument('--only', nargs='*', help='run only these scenario ids (the index is still written in full)')
     args = parser.parse_args(argv)
+    import time
+    from photonic_architecture_explorer import parallel
+    parallel.enable()
     OUT.mkdir(parents=True, exist_ok=True)
     index, gallery = [], []
     for sid, title, filename, decision, document, expect in SCENARIOS:
+        index.append({'id': sid, 'title': title, 'file': filename, 'decision': decision, 'expect': expect})
+        if args.only and sid not in args.only:
+            continue
         (OUT / filename).write_text(json.dumps(document, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        started = time.perf_counter()
         result = design(document)
+        elapsed = time.perf_counter() - started
         observed = {'status': result['status'], 'candidates': len(result['candidates']),
                     'reason': result.get('reason'), 'family': result.get('family')}
         ok = observed['status'] == expect['status'] and (
@@ -415,8 +470,7 @@ def main(argv=None):
             'array_max_score' not in expect or ((result.get('array') or {}).get('score') or 0) < expect['array_max_score'])
         array_note = f' array={result["array"].get("score", 0):.4f}' if result.get('array') else ''
         print(f'{sid:9s} {observed["status"]:9s} {observed["family"] or "-":10s} candidates={observed["candidates"]}{array_note} '
-              f'{"OK" if ok else "MISMATCH"}  {observed["reason"]}')
-        index.append({'id': sid, 'title': title, 'file': filename, 'decision': decision, 'expect': expect})
+              f'{elapsed:6.1f}s {"OK" if ok else "MISMATCH"}  {observed["reason"]}', flush=True)
         if args.outputs:
             write_outputs(args.outputs, sid, title, document, result, gallery)
     index += UNSUPPORTED

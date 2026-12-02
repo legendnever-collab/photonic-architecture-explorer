@@ -415,6 +415,44 @@ def screen(ports, points):
     return sorted(ranked, key=lambda p: -p.metrics['nonparaxial_overlap_screen'])
 
 
+_GUARD_ERRORS = (DomainError, ValueError, ArithmeticError, np.linalg.LinAlgError)
+
+
+def _guard_case(ports, constraints, prescription, k):
+    """One guard-study geometry: its apertured mirrors if it clears the space checks, else None (or the error)."""
+    from . import qtensor
+    from .search import CLEARANCE_TAIL_FACTOR, constraint_violation
+    vertices, _, lengths, mirrors = prescription
+    try:
+        run = qtensor.chain(ports, mirrors, lengths, k)
+        mirrors = qtensor.with_apertures(mirrors, run['footprints'], CLEARANCE_TAIL_FACTOR)
+        if qtensor.obstruction(ports, vertices, lengths, mirrors, run, k) or constraint_violation(ports, constraints, vertices, mirrors):
+            return None
+    except _GUARD_ERRORS:
+        return None
+    return mirrors
+
+
+def _guard_cases(ports, constraints, prescriptions, k):
+    return [_guard_case(ports, constraints, p, k) for p in prescriptions]
+
+
+def _guard_check(ports, mirrors):
+    try:
+        return check_mirrors(ports, mirrors)
+    except _GUARD_ERRORS:
+        return None
+
+
+def _guard_row(point, lengths, result):
+    return {'a_mm': point.a * 1e3, 'c_mm': point.c * 1e3, 'total_path_mm': sum(lengths) * 1e3,
+            'max_3w_footprint_curvature': point.metrics['max_footprint_slope'],
+            'max_divergence_rad': point.metrics['max_divergence_rad'],
+            'incidence_deg': point.metrics['incidence_deg'], 'paraxial_overlap': point.metrics['normalized_mode_overlap'],
+            'nonparaxial_overlap': result['normalized_mode_overlap'], 'nonparaxial_status': result['status'],
+            'clipped_power_fraction': result['clipped_power_fraction']}
+
+
 def guard_study(engine_document, constraints, cases=4):
     """Ports beyond the paraxial divergence guard: how far off is the best paraxial two-reflector design?
 
@@ -424,10 +462,10 @@ def guard_study(engine_document, constraints, cases=4):
     radius (2.63 w) rather than the 4 w prescription, so the study asks for the smallest clear patch.
     The result is evidence for a decision (another family, or a reviewed guard change), not a design.
     """
-    from . import qtensor
+    from . import parallel, qtensor
     from .external import adapt_ports
     from .geometry import norm, sub
-    from .search import CLEARANCE_TAIL_FACTOR, constraint_violation, grid_values
+    from .search import grid_values
     ports = adapt_ports(engine_document)
     lam_n = ports.source.mode.wavelength / (math.pi * ports.source.mode.index)
     k = 2 / lam_n
@@ -440,27 +478,44 @@ def guard_study(engine_document, constraints, cases=4):
                     pool.append(point)
     pool.sort(key=lambda p: p.metrics['max_footprint_slope'])
     chosen, rows = [], []
-    for point in pool:
-        if len(chosen) >= cases:
-            break
-        if any(abs(math.log(point.a / q.a)) < 0.2 and abs(math.log(point.c / q.c)) < 0.2 for q in chosen):
-            continue
-        vertices, _, lengths, mirrors = point.prescription
-        try:
-            run = qtensor.chain(ports, mirrors, lengths, k)
-            mirrors = qtensor.with_apertures(mirrors, run['footprints'], CLEARANCE_TAIL_FACTOR)
-            if qtensor.obstruction(ports, vertices, lengths, mirrors, run, k) or constraint_violation(ports, constraints, vertices, mirrors):
+
+    def near(point):
+        return any(abs(math.log(point.a / q.a)) < 0.2 and abs(math.log(point.c / q.c)) < 0.2 for q in chosen)
+    # P11: the clearance checks of the next points run in worker processes (chunks of points per job), then the
+    # non-paraxial checks of the points the walk will most likely accept; the walk itself takes the points in pool
+    # order exactly as one point at a time would (chosen only grows, so a skipped point stays skipped)
+    n = parallel.workers()
+    chunk = 1 if n <= 1 else 48
+    i = 0
+    while i < len(pool) and len(chosen) < cases:
+        batch = []
+        while i < len(pool) and len(batch) < chunk * n:
+            if not near(pool[i]):
+                batch.append(pool[i])
+            i += 1
+        parts = [batch[j:j + chunk] for j in range(0, len(batch), chunk)]
+        clear = [m for part in parallel.pmap(_guard_cases, [(ports, constraints, [p.prescription for p in part], k)
+                                                             for part in parts]) for m in part]
+        likely, tentative = [], list(chosen)
+        for point, mirrors in zip(batch, clear):
+            if len(chosen) + len(likely) >= cases:
+                break
+            if mirrors is not None and not any(abs(math.log(point.a / q.a)) < 0.2 and abs(math.log(point.c / q.c)) < 0.2
+                                               for q in tentative):
+                likely.append(point)
+                tentative.append(point)
+        checks = dict(zip((id(p) for p in likely),
+                          parallel.pmap(_guard_check, [(ports, clear[batch.index(p)]) for p in likely])))
+        for point, mirrors in zip(batch, clear):
+            if len(chosen) >= cases:
+                break
+            if mirrors is None or near(point):
                 continue
-            result = check_mirrors(ports, mirrors)
-        except (DomainError, ValueError, ArithmeticError, np.linalg.LinAlgError):
-            continue
-        chosen.append(point)
-        rows.append({'a_mm': point.a * 1e3, 'c_mm': point.c * 1e3, 'total_path_mm': sum(lengths) * 1e3,
-                     'max_3w_footprint_curvature': point.metrics['max_footprint_slope'],
-                     'max_divergence_rad': point.metrics['max_divergence_rad'],
-                     'incidence_deg': point.metrics['incidence_deg'], 'paraxial_overlap': point.metrics['normalized_mode_overlap'],
-                     'nonparaxial_overlap': result['normalized_mode_overlap'], 'nonparaxial_status': result['status'],
-                     'clipped_power_fraction': result['clipped_power_fraction']})
+            result = checks[id(point)] if id(point) in checks else _guard_check(ports, mirrors)
+            if result is None:
+                continue
+            rows.append(_guard_row(point, point.prescription[2], result))
+            chosen.append(point)
     if not rows:
         return {'status': 'Uncomputed', 'reason': 'no exact-q geometry clears the space constraints', 'cases': [],
                 'message': ('Port 발산각이 Guard(0.1 rad)를 넘어 후보는 내지 않았습니다. Guard를 끈 근축 Exact 설계도 '

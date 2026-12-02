@@ -13,6 +13,7 @@ jobs:
     env:
       PYTHONUTF8: '1'
       PYTHONNOUSERSITE: '1'
+      PAE_WORKERS: '3'  # P11: worker processes for the independent design steps (4-vCPU runner)
     steps:
       - name: Preserve source bytes for cross-platform reference hashes
         run: git config --global core.autocrlf false

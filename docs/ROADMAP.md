@@ -21,7 +21,7 @@ P7 이후(2026-11-30 사용자 답변 반영): [남은 개발 정리와 최종 �
 | P8 2D 배열 | **완료** (PR #75) | ① `array.rows`·`row_pitch_um`(행 × 열, 최대 64채널, 1×48·2×24·6×8) ② 공유 광학 2D 확장(두 축으로 넓힘·자름, 2D 결상 위치, 두 축 텔레센트릭 목적) ③ 근접 Lens 배열: 작은 pitch로 지름 제한, 이웃 Lens로 들어가는 빛(Target 쪽은 Source Lens 테두리 회절 포함 Field) ④ 배열 위치 오차 Monte Carlo(채널·Lens·Target 위치, 배열 횡·축·회전, 오차별 기여) ⑤ FAU 몸체(Fiber 배열 Port는 V-groove 블록 상자) ⑥ 채널 지도(화면·보고서) | Gate **통과**: S8-A(6×8·127 µm Case A) 최악 채널 η 0.9975, 최악 채널 손실 p90 0.77 dB, Crosstalk 상한 −69 dB. 타원 Mode Field 검산·Case B 반사면 결합은 P10으로 |
 | P9 손실·Total Coupling | **완료** (PR #77), v0.9.0(P8~P10 포함) | ① 후보마다 주광선을 따라 면별 평면파 Fresnel(무코팅·AR 잔류 반사율), 반사면(금·은·알루미늄 복소 굴절률 공개 문헌, TIR, 이상 반사), Fiber Port 끝면, 매질 흡수(dB/mm 입력) ② 3D 편광 광선 추적(Chipman P 행렬)으로 입력 편광별 Total Coupling, PDL, Target 축에 남는 편광 ③ 손실 분해표(화면·보고서), 후보 표 Total 열 ④ 배열 채널별 dB Budget(채널 η·위치 오차 p90 + 고정 손실) | Gate **통과**: 손실 분해표(전 시나리오), 공개 문헌 비교 1건(금 반사율 Johnson & Christy 대 Olmon 2012: 1310 nm 0.75 %, 1550 nm 0.6 % 차이·원인 기록) |
 | P10 Field Import·Grating | **완료** (PR #78), v0.9.0 | ① Sampled Field Port(2D 복소 배열 → 최적 Overlap Gaussian: MFD·곡률·중심·기울기, Gaussian 성분을 손실에) ② Grating Coupler Port(격자 방정식 방출각, 균일 격자 지수 감쇠 근접장, Target은 상반성으로 도착 방향) ③ 타원 Mode 근접장 검산(주축별 분리 계산) ④ 근접 Lens에 평면 Fold 반사면(두 축이 만나는 곳, 펼친 축으로 설계·검산, 반사면 크기·Lens 간섭) ⑤ S10-B(Case B Fold + Grating), S10-F(Sampled Field SSC) | Gate **통과**: 해석해 대비 Gaussian 복원 성분 차이 < 1e-6, 균일 격자 80.10 % 대 해석 0.80098(차이 1.3e-4), 타원 검산 대 ABCD ≤ 1e-3. Grating 예제 S10-B η 0.9999·Total 1.79 dB |
-| P11 검증·마무리 | 2/4~2/19, **v1.0.0** | 공개 문헌 비교 2~3건, STEP, 계산 시간, 문서 | 비교 차이·원인 기록, 전체 CI 통과 |
+| P11 검증·마무리 | **Draft PR**(12/2, 일정 앞당김 → v1.0.0) | ① 공개 문헌 비교 2건(3D 프린트 Lens: L1 Xu 2023 FaML 쌍, L2 Dietrich 2018 SMF 끝면 Lens) ② Lens 없는 Port + 결상 접합 Lens, Lens 재료 굴절률 지정, Family 순위 Total Coupling 선택 ③ 한 면 Lens Conic 부호 수정 ④ Faceted STEP(AP214) ⑤ 독립 계산 단계 프로세스 병렬(결과 동일) ⑥ v1.0 문서(범위·한계·기능 지도) | 비교 차이·원인 기록: L1 예측 0.42 대 실측 1.44 dB(Edge coupler 전이 ≈ 1.0 dB, 저자 분해), L2 0.31 대 0.6 dB(형상·정렬). 계산 시간(2 vCPU): 일반 28개 중 25개 1분 이내, 제조 비교 S7-A 177 s·S7-B 130 s([VALIDATION](VALIDATION.md)). 전체 CI 통과 |
 
 ## 시나리오 현재 상태 (P4 Gate, 2026-11-25 측정)
 
@@ -43,5 +43,7 @@ P7 이후(2026-11-30 사용자 답변 반영): [남은 개발 정리와 최종 �
 | S7-A | Case A: FAU 1×8·127 µm → 1T 기판 옆면 Lens → 유리 1.0 mm → SSC 3 µm | 근접 Lens 직결 Field η 0.9975(기판 옆면 Lens Ø 104 µm + SSC 앞 독립 Lens Ø 78 µm), 8채널 동일. 제조 방식 7종 비교: 최고 0.998(NIL 면 Lens + Si 한쪽 면 Lens), 5종 설계·2종 수치 사유 | P8(2D 배열) |
 | S7-A50 | Case A, 50 µm pitch | Fail: Ø ≤ 45 µm Lens의 평행광 유지 0.35 mm < Port 간 0.85 mm(환산) | P8(SSC 확대·끝면 Lens 비교) |
 | S7-B | Case B: 기판 Glass WG → Cavity 벽 Lens → SSC 3 µm | 근접 Lens 직결 0.998(Cavity 벽 Lens Ø 75 µm + 독립 Lens Ø 46 µm), Cavity 안. 제조 방식 7종 비교 최고 0.9996 | P8(반사면 결합) |
+| L1-FaML | 문헌: SMF-28 → 인쇄 Lens 쌍(n 1.53) → SiP 2.5 µm (Xu 2023) | 근접 Lens 쌍 η 0.994, Total 0.42 dB 대 실측 1.44 dB | — |
+| L2-Facet | 문헌: InP Laser 3.0 µm → SMF 끝면 인쇄 Lens(n 1.52) (Dietrich 2018) | Laser 쪽 Lens 없음 + 결상 접합 Lens η 0.972, Total 0.31 dB 대 실측 0.6 dB | — |
 
 비근축 η는 같은 처방(국소 이차곡면)을 근축 근사 없이 계산한 값이다([PHYSICS](PHYSICS.md)). S2 계열은 모두 Port 뒤 공간 제약(기본)을 적용한 값이다. Glass 배치의 두께·깊이·수평 거리는 가정 값이며, 두께에 따른 변화는 [VALIDATION](VALIDATION.md)에 있다. 제약을 끄면 되접힌 배치에서 Exact 해가 더 나온다.

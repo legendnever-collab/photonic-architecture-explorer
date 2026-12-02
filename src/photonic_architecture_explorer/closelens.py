@@ -19,7 +19,7 @@ Sizing follows the pitch instead of a fixed margin: the clear radius is ``margin
 stay within ``fill × pitch / 2`` (or the user's maximum diameter). The pair is chosen on the exact paraxial Gaussian
 overlap through the whole stack (reduced ABCD with the media), with each lens's power or position trimmed jointly,
 and accepted only by the coaxial wave check (`wave.py`): converged, η ≥ 0.95, lens bodies inside the constraints and
-the substrate. Single-surface lenses use the exact point-to-collimated conic κ = −(n₁/n₂)²; singlets reuse the P4
+the substrate. Single-surface lenses use the exact point-to-collimated conic κ = −(n₂/n₁)² (sign fixed in P11); singlets reuse the P4
 aplanatic fit.
 """
 
@@ -28,7 +28,7 @@ import math
 
 import numpy as np
 
-from . import lens as lens_module, wave
+from . import lens as lens_module, parallel, wave
 from .external import Port
 from .gaussian import DomainError, Gaussian
 from .geometry import unit
@@ -242,7 +242,9 @@ class SideDesign:
     def apply(self, trim):
         """(paraxial elements, wave elements) in the side frame with the trim applied: an axial shift of a singlet
         (m), a length change of a GRIN segment (m), or a relative power change of a single surface (a surface lens
-        keeps its rim on the face)."""
+        keeps its rim on the face). P11: a bare Port (form 'none') has no element."""
+        if self.form == 'none':
+            return [], []
         if self.form in ('singlet', 'singlet1', 'singlet2'):
             par = [(z + trim, *rest) for z, *rest in self.paraxial]
             surfs = [wave.Surface(x.z + trim, x.curvature, x.conic, x.aspheric, x.n_before, x.n_after, x.radius,
@@ -312,15 +314,25 @@ def _surface_side(kind, q, n_port, wavelength, z_face, n1, n2, r_max, margin, d_
         D = z_v / n_launch if d_red_fixed is None else d_red_fixed
         phi = 1 / D
         c = phi / (n2 - n1)
-        q_at, _ = trace(q_in, n_launch, [], z_v)
-        w = max(radius(v, wavelength, n_launch) for v in q_at)
+        kappa = -(n2 / n1) ** 2   # P11 fix: plane wave in n2 focusing to the Port point in n1
+        from scipy.optimize import brentq
+        def w_on(r):   # beam radius where the surface is at radius r (P11: a bonded ellipsoid curves back
+            z = z_v + (_sag_at(c, kappa, r) if kind == 'bonded' else 0.0)   # toward the Port, where the beam is narrower)
+            return max(radius(v, wavelength, n_launch) for v in trace(q_in, n_launch, [], z)[0])
+        w = w_on(0.0)
         R = margin * TAIL * w
+        if kind == 'bonded' and (1 + kappa) * c * c * R * R >= 1 - 1e-9:
+            r_rim = (1 - 1e-6) / (abs(c) * math.sqrt(1 + kappa))
+            if r_rim < margin * TAIL * w_on(r_rim):
+                raise DomainError(f'surface too steep: the tail of the beam ({margin * TAIL:.2f} w) passes the '
+                                  f'conic rim r {r_rim * 1e6:.1f} µm')
+            R = brentq(lambda r: r - margin * TAIL * w_on(r), 1e-9, r_rim, xtol=1e-10)
+        w_r = w_on(min(R, r_max))
         if R > r_max:
             R = r_max
-        if R < MIN_MARGIN * TAIL * w * 0.999:
-            raise DomainError(f'the beam at the surface (w {w * 1e6:.1f} µm) needs a clear radius '
-                              f'{MIN_MARGIN * TAIL * w * 1e6:.1f} µm > {r_max * 1e6:.1f} µm')
-        kappa = -(n1 / n2) ** 2
+        if R < MIN_MARGIN * TAIL * w_r * 0.999:
+            raise DomainError(f'the beam at the surface (w {w_r * 1e6:.1f} µm) needs a clear radius '
+                              f'{MIN_MARGIN * TAIL * w_r * 1e6:.1f} µm > {r_max * 1e6:.1f} µm')
         rim = _sag_at(c, kappa, R)
         if kind == 'surface':
             new = z_face - rim
@@ -347,6 +359,102 @@ def _surface_side(kind, q, n_port, wavelength, z_face, n1, n2, r_max, margin, d_
                       material=material or {}, focal_length=1 / phi,
                       notes={'beam_radius_at_surface_um': w * 1e6, 'rim_sag_um': rim * 1e6, 'max_sag_um': abs(rim) * 1e6,
                              'body_length_um': body * 1e6, 'port_distance_um': z_v * 1e6, 'conic': kappa})
+
+
+def refine_surface(surf, q_in, n_launch, L, q_far, wavelength, maxfev=300):
+    """P11: tune conic, r⁴ and r⁶ terms, vertex power and position of one surface on the near-field η from a Port
+    (q_in, launched into n_launch at z = 0) to the wanted beam q_far at z = L. Returns (surface, η)."""
+    from scipy.optimize import minimize
+    R = surf.radius
+    scale_r = R ** np.arange(4, 11, 2)
+    a0 = np.array(tuple(surf.aspheric) + (0.0,) * (4 - len(surf.aspheric))) * scale_r
+    def build(x):
+        a = (a0 + np.r_[x[1:3], 0.0, 0.0]) / scale_r
+        return wave.Surface(surf.z + x[4] * 1e-6, surf.curvature * (1 + x[3]), surf.conic + x[0], tuple(a),
+                            surf.n_before, surf.n_after, R, surf.outside, surf.label)
+    def cost(x):
+        try:
+            r = wave.coupling(wave.Stack(L, n_launch, [build(x)]), wavelength, q_in, q_far, 2 * R)
+        except (DomainError, ValueError, FloatingPointError, ZeroDivisionError):
+            return 1.0
+        return -r['eta']
+    run = minimize(cost, np.zeros(5), method='Nelder-Mead',
+                   options={'maxfev': maxfev, 'xatol': 1e-6, 'fatol': 1e-6, 'adaptive': True,
+                            'initial_simplex': np.vstack([np.zeros(5), np.diag([0.5, 0.2, 0.2, 0.05, 4.0])])})
+    start = -cost(np.zeros(5))
+    if -run.fun <= start:
+        return surf, start
+    return build(run.x), -run.fun
+
+
+def _focus_side(q, n_port, wavelength, q_far, n_far, L, material, r_max, margin):
+    """P11: a bonded lens on this Port that images its mode straight onto the other Port's mode (no lens there).
+    Paraxially exact (Gaussian): the lens body length t and the vertex power φ solve
+    1/q̂_in(t) − φ = 1/q̂_req(t) (q̂ = q/n; q_in: Port mode launched into the lens body, q_req: the other Port's mode
+    propagated back to the vertex). The surface is the Cartesian oval that images the geometric object point (from
+    φ and the image distance L − t) without spherical aberration, fitted with a conic and r⁴…r¹⁰ terms."""
+    from scipy.optimize import brentq, least_squares
+    from .nonparaxial import asphere_sag
+    n1 = material['index']
+    q_in = _port_q(q, n_port, n1)
+    a_in = complex(np.mean(q_in))
+    a_far = complex(np.mean(q_far))
+    def gap(t):
+        return (1 / ((a_in + t) / n1)).imag - (1 / ((a_far - (L - t)) / n_far)).imag
+    ts = np.linspace(1e-6, 0.95 * L, 400)
+    vals = [gap(t) for t in ts]
+    roots = [brentq(gap, ts[i], ts[i + 1]) for i in range(len(ts) - 1) if vals[i] * vals[i + 1] < 0]
+    if not roots:
+        raise DomainError('no lens length images this Port onto the other (the beams never have the same size)')
+    t = min(roots)
+    phi = ((1 / ((a_in + t) / n1)) - (1 / ((a_far - (L - t)) / n_far))).real
+    if phi <= 0:
+        raise DomainError('the imaging surface would be diverging')
+    c = phi / (n_far - n1)
+    q_at, _ = trace(q_in, n1, [], t)
+    w = max(radius(v, wavelength, n1) for v in q_at)
+    R = min(margin * TAIL * w, r_max)
+    if R < MIN_MARGIN * TAIL * w * 0.999:
+        raise DomainError(f'the beam at the surface (w {w * 1e6:.1f} µm) needs a clear radius '
+                          f'{MIN_MARGIN * TAIL * w * 1e6:.1f} µm > {r_max * 1e6:.1f} µm')
+    # the Cartesian oval between the centres of curvature of the two Gaussian wavefronts at the vertex: it turns the
+    # incoming wavefront (radius R₁ in the body) into the required converging one (R₂) and its vertex power
+    # n₁/R₁ − n₂/R₂ is the Gaussian φ above
+    inv1 = (1 / ((a_in + t) / n1)).real          # n₁ / R₁
+    inv2 = (1 / ((a_far - (L - t)) / n_far)).real  # n₂ / R₂ (negative: converging)
+    s1 = n1 / inv1 if inv1 > 0 else math.inf
+    s2 = -n_far / inv2 if inv2 < 0 else math.inf
+    kappa, aspheric = -(n1 / n_far) ** 2, ()   # least-squares start (local fit; this start converges on L2)
+    if math.isfinite(s1) and math.isfinite(s2):   # the Cartesian oval through the vertex, fitted
+        const = n1 * s1 + n_far * s2
+        rr = np.linspace(0, R, 41)[1:]
+        sag = []
+        for r in rr:
+            f = lambda z: n1 * math.hypot(r, s1 + z) + n_far * math.hypot(r, s2 - z) - const
+            lo, hi = (-4 * R, 0.0) if c < 0 else (0.0, 4 * R)
+            if f(lo) * f(hi) > 0:
+                raise DomainError('the imaging surface turns over inside the clear aperture')
+            sag.append(brentq(f, lo, hi))
+        sag = np.array(sag)
+        def resid(x):
+            z, _ = asphere_sag(rr * rr, c, x[0], tuple(x[1:] * (1 / R ** np.arange(4, 11, 2))))
+            return (z - sag) / wavelength
+        fit = least_squares(resid, [kappa, 0, 0, 0, 0])
+        kappa = float(fit.x[0])
+        aspheric = tuple(float(v) for v in fit.x[1:] * (1 / R ** np.arange(4, 11, 2)))
+    # refine on the near-field η (the paraxial optimum is exact but the beam is far from paraxial at an SSC- or
+    # laser-size waist)
+    surf, eta_refined = refine_surface(wave.Surface(t, c, kappa, aspheric, n1, n_far, R, 'absent', 'bonded imaging lens'),
+                                       q_in, n1, L, q_far, wavelength, 600)
+    t, c, kappa, aspheric = surf.z, surf.curvature, surf.conic, surf.aspheric
+    phi = c * (n_far - n1)
+    rim = _sag_rim(c, kappa, aspheric, R)
+    surf = wave.Surface(t, c, kappa, aspheric, n1, n_far, R, 'absent', 'bonded imaging lens')
+    return SideDesign('bonded', [surf], [(t, n1, n_far, c)], n1, (0.0, max(t, t + rim)), R, None, material=material,
+                      focal_length=1 / phi, label='bonded imaging lens',
+                      notes={'beam_radius_at_surface_um': w * 1e6, 'rim_sag_um': rim * 1e6, 'max_sag_um': abs(rim) * 1e6,
+                             'body_length_um': max(t, t + rim) * 1e6, 'port_distance_um': t * 1e6, 'conic': kappa,
+                             'imaging': True, 'refined_field_eta': eta_refined})
 
 
 def _singlet_side(q, n_port, wavelength, w_out, material, r_max, margin, z_limit, t_max, two_sided=True):
@@ -444,14 +552,16 @@ SINGLET_FORMS = {'singlet': ('singlet1', 'singlet2')}   # a document's 'singlet'
 
 
 def side_options(q, n_port, wavelength, planes, limit, r_max, margin, t_max, port_for_material, forms,
-                 profile=None, fiber_port=False):
+                 profile=None, fiber_port=False, material_override=None):
     """Lens designs for one Port in its own frame. `planes`: block faces in this frame, nearest first.
     `profile`: P7b manufacturing profile key (its material, forms and limits); None = the P7a default material
     (fused silica, or silicon for steep Ports) with two-sided singlets."""
     from . import fabrication
     out, reasons = [], []
+    if 'none' in forms and profile is None:   # P11: no lens on this Port (a single lens on the other side)
+        out.append(SideDesign('none', [], [], n_port, (0.0, 0.0), 0.0, label='no lens'))
     if profile is None:
-        material = lens_module.choose_material(port_for_material)
+        material = material_override or lens_module.choose_material(port_for_material)
         allowed = {'surface', 'bonded', 'singlet2'} & {x for f in forms for x in SINGLET_FORMS.get(f, (f,))}
         layer = None
     else:
@@ -549,6 +659,8 @@ def _mirror_paraxial(elements, L):
 
 
 def _trim_scale(side):
+    if side.form == 'none':
+        return 0.0
     if side.form in ('singlet1', 'singlet2', 'singlet'):
         return side.focal_length
     if side.form == 'grin':
@@ -637,7 +749,8 @@ def lens_entries(lay, src, tgt, trim):
         _, surfaces = design.apply(t)
         if side == 'target':
             surfaces = [_mirror_surface(x, lay.length) for x in surfaces]
-        out.append(_entry(lay, side, design, surfaces))
+        if design.form != 'none':
+            out.append(_entry(lay, side, design, surfaces))
     return out
 
 
@@ -732,6 +845,8 @@ def target_side_crosstalk(lay, a, b, trim, distance):
     _, stack = assemble(lay, a, b, trim)
     _, st = b.apply(trim[1])
     mirrored = [_mirror_surface(x, lay.length) for x in st]
+    if not mirrored:   # no lens on the Target side: nothing to collect the neighbour's light but the Port itself
+        raise DomainError('no Target-side lens')
     z_plane = min((x.sag_range()[0] if isinstance(x, wave.Surface) else x.z) for x in mirrored) - wave.SLAB_MARGIN
     q_s = _port_q(lay.q_source, lay.n_source, a.n_port)
     return wave.neighbour_power(stack, lay.wavelength, q_s, z_plane, distance, b.radius)
@@ -973,6 +1088,24 @@ def _is_fiber(document, name):
     return is_fiber_port(document['ports'][name])
 
 
+def _side_job(args, kwargs):
+    return side_options(*args, **kwargs)
+
+
+def _rank_job(lay, a, b, trim, iterations):
+    """One lens pair on the field check: (quick η, trim, stack, q_s, q_t, widest) or the DomainError text."""
+    q_s = _port_q(lay.q_source, lay.n_source, a.n_port)
+    q_t = _port_q(lay.q_target, lay.n_target, b.n_port)
+    try:
+        trim, _ = refine_pair(lay, a, b, trim, q_s, q_t, _widest(lay, a, b, trim), iterations=iterations)
+        widest = _widest(lay, a, b, trim)
+        _, stack = assemble(lay, a, b, trim)
+        quick = wave.coupling(stack, lay.wavelength, q_s, q_t, widest)['eta']
+    except DomainError as exc:
+        return str(exc)
+    return quick, trim, stack, q_s, q_t, widest
+
+
 def study(document, constraints):
     """All lens-form pairs for a coaxial layout (per manufacturing profile, P7b); the Family dict for api.extra_families."""
     lay, reason = applies(document)
@@ -985,15 +1118,42 @@ def study(document, constraints):
     half = L / 2
     src_opts, tgt_opts = [], []
     reasons = {'source': {}, 'target': {}}
-    for prof in profiles:
-        o, r = side_options(lay.q_source, lay.n_source, lay.wavelength, [p for p in lay.planes if p[0] < L], half,
-                            r_max, margin, t_max, lay.source, forms, profile=prof, fiber_port=_is_fiber(document, 'source'))
+    spec = document.get('lens_design') or {}
+    override = ({'key': 'custom', 'label': spec.get('material_label') or 'Custom', 'index': spec['material_index'],
+                 'source': spec.get('material_source', ''), 'provenance': 'literature' if spec.get('material_source') else 'assumed'}
+                if spec.get('material_index') else None)
+    jobs = []
+    for prof in profiles:   # P11: the options of every profile and side are independent (worker processes)
+        jobs.append(((lay.q_source, lay.n_source, lay.wavelength, [p for p in lay.planes if p[0] < L], half,
+                      r_max, margin, t_max, lay.source, forms),
+                     {'profile': prof, 'fiber_port': _is_fiber(document, 'source'), 'material_override': override}))
+        jobs.append(((q_rev, lay.n_target, lay.wavelength, [p for p in rev_planes if p[0] < L], half,
+                      r_max, margin, t_max, lay.target, forms),
+                     {'profile': prof, 'fiber_port': _is_fiber(document, 'target'), 'material_override': override}))
+    results = parallel.pmap(_side_job, jobs)
+    for i, prof in enumerate(profiles):
+        (o, r), (o2, r2) = results[2 * i], results[2 * i + 1]
         src_opts += o
         reasons['source'][prof or 'default'] = r
-        o, r = side_options(q_rev, lay.n_target, lay.wavelength, [p for p in rev_planes if p[0] < L], half,
-                            r_max, margin, t_max, lay.target, forms, profile=prof, fiber_port=_is_fiber(document, 'target'))
-        tgt_opts += o
-        reasons['target'][prof or 'default'] = r
+        tgt_opts += o2
+        reasons['target'][prof or 'default'] = r2
+    # P11: a single lens — 'none' on one Port and a bonded lens on the other that images straight across
+    if 'none' in forms and 'bonded' in forms and not lay.planes and lay.fold is None:
+        from . import fabrication
+        for prof in profiles:
+            if prof is not None and 'bonded' not in fabrication.PROFILES[prof]['forms']:
+                continue
+            for side, q, n_port, q_far, n_far, port in (
+                    ('source', lay.q_source, lay.n_source, lay.q_target, lay.n_target, lay.source),
+                    ('target', q_rev, lay.n_target, tuple(-v.conjugate() for v in lay.q_source), lay.n_source, lay.target)):
+                try:
+                    material = (override or lens_module.choose_material(port)) if prof is None else \
+                        fabrication.material(prof, lay.wavelength)
+                    opt = _focus_side(q, n_port, lay.wavelength, q_far, n_far, L, material, r_max, margin)
+                    opt.profile = prof
+                    (src_opts if side == 'source' else tgt_opts).append(opt)
+                except (DomainError, ValueError) as exc:
+                    reasons[side].setdefault(prof or 'default', []).append(f'imaging bonded: {exc}')
     flat = {side: [x for v in d.values() for x in v] for side, d in reasons.items()}
     base = {'key': 'close_lens', 'label': '근접 Lens 직결', 'elements': 2,
             'limits': {'max_clear_radius_um': r_max * 1e6 if math.isfinite(r_max) else None, 'radius_from': r_why,
@@ -1009,6 +1169,8 @@ def study(document, constraints):
     pairs = []
     for a in src_opts:
         for b in tgt_opts:
+            if a.form == 'none' and b.form == 'none':
+                continue
             if a.extent[1] + CLEARANCE > L - b.extent[1]:
                 continue
             try:
@@ -1024,20 +1186,16 @@ def study(document, constraints):
     ranked, failed = [], {}
 
     def rank(batch, iterations):
-        for eta_p, a, b, trim in batch:
-            q_s = _port_q(lay.q_source, lay.n_source, a.n_port)
-            q_t = _port_q(lay.q_target, lay.n_target, b.n_port)
-            try:
-                trim, _ = refine_pair(lay, a, b, trim, q_s, q_t, _widest(lay, a, b, trim), iterations=iterations)
-                widest = _widest(lay, a, b, trim)
-                _, stack = assemble(lay, a, b, trim)
-                quick = wave.coupling(stack, lay.wavelength, q_s, q_t, widest)['eta']
-            except DomainError as exc:
+        results = parallel.pmap(_rank_job, [(lay, a, b, trim, iterations) for _, a, b, trim in batch])
+        for (eta_p, a, b, trim), out in zip(batch, results):
+            if isinstance(out, str):
+                exc = out
                 base['side_reasons'].setdefault('pairs', []).append(f'{a.form}+{b.form}: {exc}')
                 for d, side in ((a, 'source'), (b, 'target')):
                     if d.profile:
                         failed.setdefault((side, d.profile), f'field check fails for its best pair ({exc})')
                 continue
+            quick, trim, stack, q_s, q_t, widest = out
             ranked.append((quick, paraxial_eta(lay, a, b, trim), a, b, trim, stack, q_s, q_t, widest))
     first = _distinct(pairs)[:WAVE_RANK]
     rank(first, 40 if profiles == [None] else 24)
@@ -1175,7 +1333,7 @@ def refine_pair(lay, a, b, trim, q_s, q_t, widest, iterations=40):
 
 
 FORM_KO = {'singlet': '독립 Lens', 'singlet2': '독립 Lens(양면 비구면)', 'singlet1': '독립 Lens(한 면, 판 위)',
-           'surface': '면 형성 Lens', 'bonded': '끝면 접합 Lens', 'grin': 'GRIN Fiber Lens'}
+           'surface': '면 형성 Lens', 'bonded': '끝면 접합 Lens', 'grin': 'GRIN Fiber Lens', 'none': 'Lens 없음'}
 
 
 def _record(lay, a, b, trim, eta_p, check, entries, violation, margins, spec, rank):

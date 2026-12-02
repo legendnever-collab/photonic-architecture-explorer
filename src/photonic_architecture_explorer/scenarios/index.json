@@ -375,6 +375,36 @@
       }
     },
     {
+      "id": "L1-FaML",
+      "title": "L1 · 문헌 비교: 3D 프린트 FaML, SMF → SiP Edge Coupler (Xu 2023)",
+      "file": "L1-FaML.json",
+      "decision": "Literature case 1: printed lens pair, measured 1.44 dB per interface (P11)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "close_lens",
+        "target": {
+          "status": "Computed",
+          "phase": "P11"
+        }
+      }
+    },
+    {
+      "id": "L2-Facet",
+      "title": "L2 · 문헌 비교: SMF 끝면 3D 프린트 Lens, Laser → SMF (Dietrich 2018)",
+      "file": "L2-Facet.json",
+      "decision": "Literature case 2: one printed lens on the fibre, measured 0.6 dB (P11)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "close_lens",
+        "target": {
+          "status": "Computed",
+          "phase": "P11"
+        }
+      }
+    },
+    {
       "id": "S10-B",
       "title": "S10-B · Case B Fold: 유리 WG → Cavity Lens → 반사면 → PIC Grating",
       "file": "S10-B.json",

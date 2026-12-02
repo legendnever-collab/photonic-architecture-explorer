@@ -38,6 +38,9 @@ def main():
                           'web_index': web.is_file()}))
         return 0
 
+    from photonic_architecture_explorer import parallel
+    parallel.enable()   # P11: lens options and field checks in worker processes
+
     def stop(signum, frame):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop)

@@ -396,16 +396,16 @@ def with_lenses(engine_document, ports, constraints, tolerances=None):
         if not picks:
             reasons.append(f"θ' {theta}: {reason}")
             continue
-        for rank, pick in enumerate(picks, start=1):
+        jobs = []
+        for pick in picks:
             mirrors = pick[1]
             quadrics = [nonparaxial.mirror_tuple(m.vertex, m.normal, eq_ports.source.sagittal, m.curvatures, m.half_aperture)
                         for m in mirrors]
-            fitted = [copy.deepcopy(l) for l in lenses]
-            try:
-                fit = lens_module.fit_system(ports, fitted, quadrics,
-                                             [tuple(a / APERTURE_FACTOR for a in m.half_aperture) for m in mirrors])
-            except DomainError as exc:
-                reasons.append(f"θ' {theta}: {exc}")
+            jobs.append((ports, [copy.deepcopy(l) for l in lenses], quadrics,
+                         [tuple(a / APERTURE_FACTOR for a in m.half_aperture) for m in mirrors]))
+        for rank, (pick, (fit, fitted, error)) in enumerate(zip(picks, lens_module.fit_systems(jobs)), start=1):
+            if error is not None:
+                reasons.append(f"θ' {theta}: {error}")
                 continue
             rec = record(eq_ports, pick, rank, tolerances, nonparaxial_check=False)
             for l in fitted:

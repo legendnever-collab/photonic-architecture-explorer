@@ -116,6 +116,8 @@ def main():
     parser.add_argument('--channel', default=None, help='Playwright browser channel, e.g. msedge or chrome')
     parser.add_argument('--url', default=None, help='Check an already running Workspace (e.g. the Windows package)')
     args = parser.parse_args()
+    from photonic_architecture_explorer import parallel
+    parallel.enable()
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
     server = None
@@ -423,6 +425,15 @@ def main():
               f'S10-B grating Port card: {status}', failures)
         check(page.locator('[data-card="losses"] tr[data-loss-item="field_content"]').count() == 1, 'S10-B field content item', failures)
         page.screenshot(path=str(out / 'p10_S10B_grating_fold.png'))
+        load_scenario(page, 'L2-Facet')   # P11: literature case, one printed lens on the SMF facet, bare laser
+        check(page.locator('select[data-key="families.rank"]').input_value() == 'total', 'L2 rank selector not total', failures)
+        check(page.locator('input[data-key="lens_design.material_index"]').input_value() == '1.52', 'L2 material index input', failures)
+        check(page.locator('input[data-key="lens_design.forms.none"]').is_checked(), 'L2 bare Port form not checked', failures)
+        status = design(page, 300)
+        summary['L2-Facet_status'] = status
+        source_form = page.locator('[data-close-lens="source"] td').nth(1).inner_text() if status == 'Computed' else ''
+        check(status == 'Computed' and 'Lens 없음' in source_form, f'L2 bare source Port: {status} {source_form}', failures)
+        page.screenshot(path=str(out / 'p11_L2_facet_lens.png'))
         check(not errors, f'page errors: {errors}', failures)
         summary['page_errors'] = errors
 

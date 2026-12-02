@@ -141,8 +141,9 @@ def validate_losses(losses):
     return issues
 
 
-LENS_DESIGN_KEYS = {'max_diameter_um', 'max_thickness_um', 'aperture_margin', 'fill', 'forms', 'fabrication'}
-LENS_FORMS = ('singlet', 'surface', 'bonded', 'grin')
+LENS_DESIGN_KEYS = {'max_diameter_um', 'max_thickness_um', 'aperture_margin', 'fill', 'forms', 'fabrication',
+                    'material_index', 'material_label', 'material_source'}
+LENS_FORMS = ('singlet', 'surface', 'bonded', 'grin', 'none')
 
 
 def validate_lens_design(spec):
@@ -160,6 +161,11 @@ def validate_lens_design(spec):
         value = spec.get(key)
         if value is not None and (not _finite(value) or not lo <= value <= hi):
             issues.append({'path': f'lens_design.{key}', 'message': f'{lo} 이상 {hi} 이하의 수가 필요합니다'})
+    if 'material_index' in spec and (not _finite(spec['material_index']) or not 1.0 < spec['material_index'] <= 4.5):
+        issues.append({'path': 'lens_design.material_index', 'message': '1 초과 4.5 이하의 굴절률(근접 Lens 기본 재료 대신)'})
+    for key in ('material_label', 'material_source'):
+        if key in spec and not isinstance(spec[key], str):
+            issues.append({'path': f'lens_design.{key}', 'message': '문자열이 필요합니다'})
     fab = spec.get('fabrication')
     if fab is not None:
         from .fabrication import PROFILES
@@ -266,12 +272,13 @@ def validate_tolerances(tolerances):
     return issues
 
 
-FAMILY_MODES = {'lens_two_reflector': ('auto', 'compare', 'off')}
+FAMILY_MODES = {'lens_two_reflector': ('auto', 'compare', 'off'), 'rank': ('mode', 'total')}
 
 
 def validate_families(families):
     """Optional Family switches. lens_two_reflector: 'auto' (only when the lens-less search fails on the
-    divergence guard), 'compare' (also alongside a working lens-less relay) or 'off'."""
+    divergence guard), 'compare' (also alongside a working lens-less relay) or 'off'. rank (P11): 'mode' ranks the
+    Families on the mode η, 'total' on the Total Coupling of the loss budget (Fresnel, mirrors, facets, absorption)."""
     if families is None:
         return []
     if not isinstance(families, dict):

@@ -3,6 +3,17 @@
 새 항목을 위에 추가한다. 항목당 10줄 이내: 새로 가능해진 설계 판단, 주요 기술 선택, 남은 한계.
 2026-11-24 이전의 Milestone 기록(M1~M7-R28)은 [history/](history/)에 있다.
 
+## 2026-12-02 · P11 검증·마무리 (`phase/p11-validation`)
+
+- **가능해진 판단**: 3D 프린트 Lens 문헌 2건(L1 Xu 2023 FaML 쌍 1.44 dB, L2 Dietrich 2018 SMF 끝면 Lens 0.6 dB)과 엔진 예측(0.42·0.31 dB)을 항목별로 비교한다.
+  모델 안 항목(Mode·Fresnel·끝면)은 저자 분해와 맞고, 차이(1.0·0.3 dB)는 Edge coupler 전이·인쇄 형상·정렬 같은 모델 밖 항목이다. 부품 전체를 Faceted STEP으로 CAD에 넣는다.
+- **기술 선택**: Lens 없는 Port(`none`) + 반대쪽 결상 접합 Lens(근축 t·φ 정확해 → Cartesian Oval Fit → 근접장 다듬기), `lens_design.material_index`,
+  `families.rank = total`(Total Coupling으로 Family 선택, 기본은 이전과 같은 Mode η). STEP은 OpenCascade 없이 FACETED_BREP(AP214) 직접 작성(사용자 선택 A).
+- **수정**: 한 면 Lens Conic 부호(P7a~P10은 κ = −(n₁/n₂)², 맞는 값 −(n₂/n₁)²). SSC급 NA에서 접합 Lens η 0.72 → 0.99. 시나리오 상태 불일치 0건.
+- **계산 시간**: 독립 단계(Lens 형태·Pair Field 검산, Lens 계통 Fit, 후보 검산·보정, Guard 연구, Near-match 시도, Aplanatic 시작점)를 Spawn 프로세스 Pool로(순서·결과 동일, 해시 비교).
+  서버·런처·Fixture 빌더만 켬(`PAE_WORKERS`, 기본 코어 − 1, 최대 8). 라이브러리 호출은 직렬.
+- **한계**: 문헌 비교는 Lens 간격·작동거리를 가정. 엔진은 실측보다 낙관적이며 Edge coupler 내부·형상 오차는 Uncomputed. STEP 곡면은 삼각형 면.
+
 ## 2026-12-02 · P10 Field Import·Grating (`phase/p10-field-grating`)
 
 - **가능해진 판단**: Mode Solver 등에서 뽑은 Sampled Field나 Grating Coupler(주기·n_eff·감쇠 길이)를 Port로 넣어 설계·손실을 본다. 근접 Lens가 평면 Fold 반사면을 끼고(Case B → 위쪽 PIC Grating),

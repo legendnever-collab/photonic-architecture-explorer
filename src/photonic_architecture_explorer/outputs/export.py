@@ -9,7 +9,7 @@ import json
 import re
 import zipfile
 
-from . import assembly, drawing, figures, meshes, report
+from . import assembly, drawing, figures, meshes, report, step
 
 KINDS = ('figures', 'drawing', 'report', 'model')
 
@@ -46,8 +46,10 @@ def files(document, result, candidate_id=None, kinds=KINDS, version='', date=Non
         out['report.html'] = report.build(asm, result, figs, sheet, version, date)
     if 'model' in kinds:
         out['model/assembly.gltf'] = meshes.gltf(asm)
-        for numeral, name, kind, v, f in meshes.part_meshes(asm):
+        solids = meshes.part_meshes(asm)
+        for numeral, name, kind, v, f in solids:
             out[f'model/stl/{re.sub(r"[^A-Za-z0-9._-]+", "_", name)}.stl'] = meshes.stl(name, v, f)
+        out['model/assembly.step'] = step.build([(name, v, f) for _, name, _, v, f in solids], stem, f'{date}T00:00:00')
     out['design.pae-design.json'] = json.dumps(document, ensure_ascii=False, indent=2)
     clash = assembly.interferences(asm)
     index = [f'# {asm.title}', '', f'후보 `{asm.candidate["id"]}` ({asm.family}) · Photonic Architecture Explorer {version} · {date}', '',
@@ -56,6 +58,7 @@ def files(document, result, candidate_id=None, kinds=KINDS, version='', date=Non
              '| drawing/dimensions.svg | 치수 도면(정면도·평면도·부품표·주기) |', '| drawing/parts.csv | 부품표 |',
              '| report.html | 후보 보고서(브라우저에서 열고 PDF로 인쇄) |',
              '| model/assembly.gltf | 3D 모델(glTF 2.0, m 단위, 주광선 포함) |', '| model/stl/*.stl | 부품별 STL(mm 단위) |',
+             '| model/assembly.step | 전체 부품 Faceted STEP(AP214, mm 단위, 곡면은 삼각형 면) |',
              '| design.pae-design.json | 입력 문서(재현용) |', '']
     if clash:
         index += ['반사면 Patch 교차: ' + ', '.join(f'{a}–{b} ({"절단 가능" if k == "trim" else "빛 닿는 영역 침범"})' for a, b, k in clash), '']

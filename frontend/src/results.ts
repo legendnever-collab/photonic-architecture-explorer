@@ -513,13 +513,13 @@ export class ResultsPanel {
     const info = c.close_lens!;
     const wc = c.wave_check;
     const form: Record<string, string> = { singlet: '독립 Lens(양면 비구면)', singlet2: '독립 Lens(양면 비구면)', singlet1: '독립 Lens(한 면, 판 위)',
-      surface: '기판 면에 형성한 Lens', bonded: 'Port 끝면 접합 Lens', grin: 'GRIN Fiber Lens' };
+      surface: '기판 면에 형성한 Lens', bonded: 'Port 끝면 접합 Lens', grin: 'GRIN Fiber Lens', none: 'Lens 없음' };
     const head = el('tr', {}, ...['위치', '형태', '지름 [µm]', '초점거리 [µm]', '재료', 'Port–Lens [µm]'].map((h) => el('th', {}, h)));
     const rows = (['source', 'target'] as const).map((side) => {
       const d = info[side];
       return el('tr', { 'data-close-lens': side }, el('td', {}, side === 'source' ? 'Source 쪽' : 'Target 쪽'),
         el('td', {}, (form[d.form] ?? d.form) + (d.profile_label ? ` · ${d.profile_label}` : '')),
-        el('td', {}, fmt(2 * d.clear_radius_um, 1)), el('td', {}, fmt(d.focal_length_um, 1)),
+        el('td', {}, d.form === 'none' ? '—' : fmt(2 * d.clear_radius_um, 1)), el('td', {}, d.form === 'none' ? '—' : fmt(d.focal_length_um, 1)),
         el('td', {}, d.material ? `${d.material}${d.material_index ? ` (n ${fmt(d.material_index, 4)})` : ''}` : '기판 재료'),
         el('td', {}, fmt(d.port_distance_um ?? null, 1)));
     });

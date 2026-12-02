@@ -360,13 +360,21 @@ def extra_families(engine_input, constraints, problem, tolerances=None, need_mor
     return out
 
 
-def compare_families(report, mirror_candidates, lens_review, lens_mode, extra=()):
+def _total_score(c):
+    """P11 families.rank 'total': Total Coupling of the loss budget, the mode η where no budget was computed."""
+    total = c['metrics'].get('total_coupling')
+    return total if total is not None else _final_eta(c)
+
+
+def compare_families(report, mirror_candidates, lens_review, lens_mode, extra=(), score=None):
     """One row per Family tried, and the automatic choice: the highest final η (corrected non-paraxial when
-    available); a Family with fewer elements wins when it is within FAMILY_ETA_MARGIN of the best."""
+    available; the Total Coupling with families.rank 'total'); a Family with fewer elements wins when it is within
+    FAMILY_ETA_MARGIN of the best."""
+    score = score or _final_eta
     rows = [{'key': 'two_reflector', 'label': '두 반사면', 'elements': 2,
              'status': 'Computed' if mirror_candidates else report['status'], 'count': len(mirror_candidates),
              'reason': report.get('reason'),
-             'best_eta': max((_final_eta(c) or 0 for c in mirror_candidates), default=None),
+             'best_eta': max((score(c) or 0 for c in mirror_candidates), default=None),
              'best_reflector_pose_db': min((c['metrics']['worst_pose_mismatch_db'] for c in mirror_candidates
                                             if c['metrics'].get('worst_pose_mismatch_db') is not None), default=None),
              'lens_decenter_1db_um': None, **_alignment_summary(mirror_candidates)}]
@@ -378,7 +386,7 @@ def compare_families(report, mirror_candidates, lens_review, lens_mode, extra=()
         rows.append({'key': 'lens_two_reflector', 'label': 'Micro-lens + 두 반사면', 'elements': 2 + lens_count,
                      'status': 'Computed' if good else (lens_review.get('status') if lens_review.get('status') == 'Uncomputed' else 'Fail'),
                      'count': len(good), 'reason': None if good else '; '.join(sorted(set(lens_review.get('fail_reasons', []))))[:300] or None,
-                     'best_eta': max((c['metrics']['nonparaxial_overlap'] for c in good), default=None),
+                     'best_eta': max((score(c) or 0 for c in good), default=None),
                      'best_reflector_pose_db': min(((c.get('lens_pose') or {}).get('reflectors_worst_loss_db') for c in good
                                                     if (c.get('lens_pose') or {}).get('reflectors_worst_loss_db') is not None), default=None),
                      'lens_decenter_1db_um': min(tolerances) if tolerances else None, 'mode': lens_mode,
@@ -390,7 +398,7 @@ def compare_families(report, mirror_candidates, lens_review, lens_mode, extra=()
         rows.append({'key': f['key'], 'label': f['label'], 'elements': f['elements'],
                      'status': 'Computed' if good else f['status'] if f['status'] == 'Uncomputed' else 'Fail',
                      'count': len(good), 'reason': None if good else f.get('reason'),
-                     'best_eta': max((_final_eta(c) or 0 for c in good), default=None),
+                     'best_eta': max((score(c) or 0 for c in good), default=None),
                      'best_reflector_pose_db': None, 'lens_decenter_1db_um': min(tolerances) if tolerances else None,
                      **_alignment_summary(good)})
     computed = [r for r in rows if r['status'] == 'Computed' and r['best_eta'] is not None]
@@ -401,8 +409,9 @@ def compare_families(report, mirror_candidates, lens_review, lens_mode, extra=()
         near = [r for r in computed if r['best_eta'] >= best - FAMILY_ETA_MARGIN]
         pick = min(near, key=lambda r: (r['elements'], -r['best_eta']))
         pick['selected'] = True
-        pick['why'] = ('최고 η' if pick['best_eta'] == best else
-                       f'최고 η와 {FAMILY_ETA_MARGIN} 이내이고 소자 수가 적음') if len(computed) > 1 else '유일하게 계산된 Family'
+        top = '최고 Total Coupling' if score is _total_score else '최고 η'
+        pick['why'] = (top if pick['best_eta'] == best else
+                       f'{top}와 {FAMILY_ETA_MARGIN} 이내이고 소자 수가 적음') if len(computed) > 1 else '유일하게 계산된 Family'
     return rows
 
 
@@ -550,7 +559,13 @@ def design(document):
                            need_more=not accepted and (status != 'Computed' or max(
                                (_final_eta(c) or 0 for c in candidates), default=0) < lens_module.LENS_ACCEPT_ETA),
                            document=document)
-    families = compare_families(report, candidates, lens_review, lens_mode, extra)
+    rank = (document.get('families') or {}).get('rank', 'mode')
+    if rank == 'total':   # P11: loss budgets first, so that the Families are ranked on Total Coupling
+        loss_review(document, problem, candidates + accepted + [c for f in extra for c in f['accepted']], port_fields)
+    families = compare_families(report, candidates, lens_review, lens_mode, extra,
+                                score=_total_score if rank == 'total' else None)
+    for f in families:
+        f['rank_by'] = rank
     chosen = next((f for f in families if f['selected']), None)
     extra_pool = {f['key']: f['accepted'] for f in extra if f['accepted']}
     if chosen and chosen['key'] in extra_pool:  # P4c: a Family with another number of reflectors is chosen
