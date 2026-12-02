@@ -8,6 +8,8 @@ permissions:
 jobs:
   physics:
     runs-on: ubuntu-latest
+    env:
+      PAE_WORKERS: '3'  # P11: worker processes for the independent design steps (4-vCPU runner)
     strategy:
       matrix:
         python: ['3.11', '3.12']

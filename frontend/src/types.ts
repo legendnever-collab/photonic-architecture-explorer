@@ -53,7 +53,8 @@ export interface SubstrateSpec { normal?: Vec3; top_mm: number; thickness_mm: nu
 
 /** P7a close-lens limits. */
 export interface LensDesignSpec { max_diameter_um?: number | null; max_thickness_um?: number | null; aperture_margin?: number;
-  fill?: number; forms?: ('singlet' | 'surface' | 'bonded' | 'grin')[]; fabrication?: 'all' | string[] }
+  fill?: number; forms?: ('singlet' | 'surface' | 'bonded' | 'grin' | 'none')[]; fabrication?: 'all' | string[];
+  material_index?: number | null; material_label?: string; material_source?: string }
 
 /** P7b manufacturing-profile comparison. */
 export interface FabricationSide { status: string; eta: number | null; form?: string; diameter_um?: number; partner?: string;
@@ -75,7 +76,7 @@ export interface DesignDocument {
   ports: Record<PortName, PortSpec>;
   constraints?: Constraints;
   medium_block?: MediumBlock | null;
-  families?: { lens_two_reflector?: 'auto' | 'compare' | 'off' };
+  families?: { lens_two_reflector?: 'auto' | 'compare' | 'off'; rank?: 'mode' | 'total' };
   tolerances?: Partial<Record<ToleranceKey, number>>;
   array?: ArraySpec | null;
   lens_design?: LensDesignSpec | null;
@@ -107,7 +108,7 @@ export interface ChannelBudget {
 /** P6a multi-channel array (centre channel = the designed candidate). */
 export interface WaveCheck { status: string; normalized_mode_overlap?: number; convergence_change?: number; convergence_limit?: number;
   clipped_power_fraction?: number; folded_power_fraction?: number; samples?: number; method?: string; omits?: string }
-export interface CloseLensSide { form: 'singlet' | 'singlet1' | 'singlet2' | 'surface' | 'bonded' | 'grin'; clear_radius_um: number;
+export interface CloseLensSide { form: 'singlet' | 'singlet1' | 'singlet2' | 'surface' | 'bonded' | 'grin' | 'none'; clear_radius_um: number;
   focal_length_um: number; profile?: string | null; profile_label?: string | null;
   material?: string | null; material_index?: number | null; port_distance_um?: number; thickness_um?: number; rim_sag_um?: number }
 export interface CloseLensInfo { forms: string[]; labels: string[]; source: CloseLensSide; target: CloseLensSide;
@@ -172,7 +173,7 @@ export interface AlignmentStudy {
 export interface FamilyRow {
   key: string; label: string; elements: number; status: string; count: number; reason: string | null;
   best_eta: number | null; best_reflector_pose_db: number | null; lens_decenter_1db_um: number | null;
-  selected: boolean; why: string | null; mode?: string; passive_yield_1db?: number | null; active_p90_db?: number | null;
+  selected: boolean; why: string | null; mode?: string; rank_by?: 'mode' | 'total'; passive_yield_1db?: number | null; active_p90_db?: number | null;
 }
 export interface LensPose {
   grid: number; reflectors_worst_loss_db: number; steps: { decenter_um: number; axial_um: number; tilt_mrad: number };

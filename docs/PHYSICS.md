@@ -269,11 +269,11 @@ Field 검산으로 다시 다듬는다.
 | 형태 | 구조 | 설계 |
 |---|---|---|
 | 독립 Lens | Port 매질 안의 평면-볼록 단일 Lens(양면 비구면) | 앞 초점 거리에 두고 P4 Aplanatic 맞춤. 두께 ≤ 0.5 f(상한 입력) |
-| 기판 면 Lens | 가장 가까운 기판 면(옆면·Cavity 벽)에 볼록면 하나 | 면 위치가 Port 거리를 정함. 점 → 평행 원뿔 κ = −(n₁/n₂)², 테두리가 면에 놓이게 꼭짓점을 둠 |
-| 끝면 접합 Lens | Port 끝면에 굴절률 정합으로 붙인 Lens 몸체, 볼록면 하나 | 몸체 길이 = n_L·f(축소 초점거리), κ = −(n_L/n)² |
+| 기판 면 Lens | 가장 가까운 기판 면(옆면·Cavity 벽)에 볼록면 하나 | 면 위치가 Port 거리를 정함. 점 → 평행 원뿔 κ = −(n₂/n₁)²(P11에서 부호 수정), 테두리가 면에 놓이게 꼭짓점을 둠 |
+| 끝면 접합 Lens | Port 끝면에 굴절률 정합으로 붙인 Lens 몸체, 볼록면 하나 | 몸체 길이 = n_L·f(축소 초점거리), κ = −(n/n_L)²(P11에서 부호 수정) |
 
-단일 원뿔면은 점 광원은 완벽히 평행광으로 바꾸지만 Abbe 사인 조건을 만족하지 않는다. SMF급 발산(0.09 rad)에서는 η 0.993~0.997이지만,
-SSC 3 µm(유리 안 0.19 rad)에서는 진폭 분포가 바뀌어 0.72에 그친다. 그래서 SSC 쪽은 양면 비구면 독립 Lens가 남는다.
+단일 원뿔면은 점 광원을 평행광으로 바꾸지만 Abbe 사인 조건을 만족하지 않는다. P7a~P10은 Conic 부호가 반대여서 SSC 3 µm(유리 안 0.19 rad)에서
+0.72에 그쳤고, 이를 사인 조건 탓으로 기록했다. P11에서 부호를 고친 뒤 같은 배치는 0.99다(사인 조건 오차의 영향은 이 NA에서 작다).
 
 **pitch 한계.** 지름 상한 2R에서 평행광 w ≤ R/2.63이고, 이 Beam이 √2 안에서 유지되는 축소 거리는 2πw²/λ다(매질 n에서는 물리 거리 n배).
 이 거리가 Port 사이 축소 거리보다 짧으면 실패 사유에 "pitch limit"과 두 값을 적는다(S7-A50: 0.35 mm 대 0.85 mm).
@@ -353,6 +353,27 @@ GRIN은 같은 ABCD를 (y − δ, u)에. q는 같은 소자를 지나며 축방�
 
 **FAU 몸체.** Fiber 배열 Port는 Ø125 µm Fiber 원통 대신 채널 범위 + 위아래 1.0 mm·옆 0.5 mm 상자(V-groove 기판과 Lid, 가정)다.
 
+## 문헌 비교용 결상 Lens, Lens 없는 Port, 재료 지정, Total Coupling 순위 (P11)
+
+**한 면 콜리메이터의 Conic 수정.** 점(Port)이 n₁ 안에 있고 평면파가 n₂로 나가는 한 굴절면은 κ = −(n₂/n₁)²인 Conic이다
+(같은 광로 조건 n₂z + n₁|P − F| = 상수에서 바로 나옴; n₁ > n₂면 타원면, n₁ < n₂면 쌍곡면). P7a~P10은 κ = −(n₁/n₂)²를 써서
+`bonded`(끝면 접합)·`surface`(기판 면) Lens가 높은 NA에서 구면수차를 냈다. 수정 후 SSC 2.5 µm Port(Lens 안 NA 0.26)의 평행광 Field η는
+0.46 → 0.97이다. 낮은 NA(SMF 등)에서는 차이가 작아 이전 시나리오의 상태는 그대로다. 타원면은 r = 1/(|c|√(1+κ))에서 끝나므로,
+접합 Lens의 유효 반경은 **면 위치에서의** Beam 반경으로 정한다(타원면은 Port 쪽으로 휘어 Beam이 더 좁다): R = 여유 × 2.63 w(z(R))를
+풀고, Beam 꼬리가 면 끝을 넘으면 그 형태를 거절한다(Aperture tail Guard 10⁻⁶ 유지).
+
+**Lens 없는 Port(`forms`에 `none`)와 한 개의 결상 접합 Lens.** Port 하나에만 Lens를 두는 구성(문헌의 Fiber 끝면 Lens 등).
+상대 Port의 Gaussian을 그대로 받아 Port Mode로 결상하는 접합 Lens는 몸체 길이 t와 굴절력 φ가 근축에서 정확히 정해진다:
+Im(1/q̂_in(t)) = Im(1/q̂_req(t))(Beam 크기 일치)를 t에 대해 풀고 φ = Re(1/q̂_in − 1/q̂_req)(곡률 일치). 면은 두 Gaussian 파면의
+곡률 중심 사이 Cartesian Oval을 Conic + r⁴…r¹⁰로 맞춘 뒤, 근접장 η로 Conic·r⁴·r⁶·곡률·위치를 Nelder–Mead로 다듬는다(≤ 600회).
+결과는 근접장 검산을 다시 거친다(채택 η ≥ 0.95).
+
+**재료 지정.** `lens_design.material_index`(+ 이름·출처)가 있으면 기본 재료 선택 대신 이 굴절률을 쓴다(문헌의 Resist 굴절률 등).
+
+**Family 순위 `families.rank`.** 기본(`mode`)은 Mode η로 Family를 고른다. `total`이면 손실 예산의 Total Coupling(Fresnel·반사면·
+끝면·흡수 포함)으로 고른다. 예: L1에서 Mode η만 보면 Silicon Lens 쌍(η 0.998, 무코팅 Fresnel 3.5 dB)이 뽑히지만, Total Coupling으로는
+인쇄 Lens 쌍(0.42 dB)이 뽑힌다. 기본값은 이전 결과와 같게 `mode`로 두었다.
+
 ## Mode Overlap
 
 η_mode=|∫E_target* E_incident dA|² / (∫|E_target|² dA ∫|E_incident|² dA).
@@ -362,29 +383,33 @@ offset과 small-angle phase ramp도 지원하지만 M1 path solver는 vertex clo
 요구하며 alignment sweep을 제공하지 않습니다. Log overlap은 underflow 시에도
 유한한 mismatch dB를 보존합니다. Mode mismatch dB는 physical insertion loss가 아닙니다.
 
-## 유효범위와 미계산 항목
+## 유효범위와 미계산 항목 (v1.0 기준)
 
-Guard 수치는 [Frozen Benchmark](M1_BENCHMARK.md)를 따릅니다.
-3w footprint/curvature 및 divergence guard는 보수적인 screening rule이며
-aberration 또는 overlap error의 엄밀한 상한이 아닙니다.
-각 mirror의 tangent-plane projected radius는 (w_t/c,w_s)입니다.
-직사각 aperture의 Gaussian-tail union estimate는
-erfc(sqrt(2)*a_t/(w_t/c))+erfc(sqrt(2)*a_s/w_s).
-이를 두 면에 합산하여 domain screening에만 사용합니다. Curved-surface footprint의
-고차 보정과 diffraction이 없으므로 실제 throughput을 산출하거나 η_mode에 곱하지 않습니다.
+Guard 수치는 [Frozen Benchmark](M1_BENCHMARK.md)를 따른다(발산각 0.1 rad, 3w·|κ| 0.15, 입사각 70°, Aperture tail 10⁻⁶).
+Guard는 보수적인 Screening 규칙이며 수차·Overlap 오차의 엄밀한 상한이 아니다.
 
-검증된 범위: scalar paraxial free propagation, quadratic optical power,
-aligned coplanar reflection frames, normalized overlap, chief-ray quadratic-patch checks.
-Fresnel reference는 같은 paraxial model의 독립 수치 검증입니다. Differential ray
-reference는 정확한 곡면 Reflection의 **vertex limit**를 검증하며 full-beam aberration
-또는 실제 제품의 finite surface를 독립 검증한 것이 아닙니다.
+| 항목 | 상태 | 모델 |
+|---|---|---|
+| 후보 생성 | Computed | Scalar Paraxial Gaussian(동일평면 분리형, 비동일평면 2×2 q-tensor), 균질 Glass 한 덩어리 |
+| 비근축 η | Computed | 각스펙트럼 + 기하광학 반사·굴절(Debye), 근접 Lens는 QDHT 근접장(회전 대칭, 동축 + Fold 반사면 1개) |
+| Fresnel·반사면·끝면·흡수·편광 | Computed | 주광선 따라 Fresnel(무코팅·AR 가정 0.25 %), 금속 반사(J&C·Rakić 표), TIR, P-matrix 편광, 사용자 흡수 dB/mm (P9) |
+| 위치 오차·수율 | Computed | 근축 중심 추적 + 닫힌 식 Gaussian Overlap Monte Carlo (P8), 정렬 연구 (P4) |
+| Sampled Field·Grating | Computed | 최적 Overlap Gaussian 성분 + 손실 예산의 성분 항목 (P10) |
+| 3D 형상 | Computed | glTF·STL·Faceted STEP(곡면은 삼각형 면, 제작 데이터 아님) |
+| Vector 근접장·Aperture 모서리 회절 | Uncomputed | 근접장은 Scalar, Aperture 밖은 잘림으로만 처리 |
+| 다층 코팅·거칠기·산란·제작 형상 오차 | Uncomputed | AR은 단일 반사율 가정 |
+| Edge coupler·Taper 내부 손실 | Uncomputed | Port Mode는 끝면에서 주어진 Gaussian(또는 Sampled Field) |
+| 기계 간섭 전체(Package Clearance) | 부분 | 반사면 Patch 교차·Lens 몸체·Cavity·FAU 몸체 상자만 |
+| 특허성·FTO | 판단하지 않음 | — |
 
-Uncomputed: finite-beam aberration, finite-aperture diffraction, mirror coatings,
-polarization-dependent phase/loss, actual PIC/glass interfaces, roughness/scatter,
-support/body collision, manufacturability, placement tolerance, assembly yield,
-total coupling. Surface-to-surface mechanical clearance 전체 검증도 포함하지 않습니다.
+공개 문헌과의 비교(P11)는 [VALIDATION](VALIDATION.md)의 L1·L2에 있다: 모델이 다루는 성분(Mode·Fresnel·끝면)은 문헌의 분해와 맞고,
+남는 차이는 모델 밖 항목(Edge coupler 전이, 인쇄 형상 오차, 정렬)으로 설명된다.
 
 ## 공개 이론 Reference
+
+- E. Hecht, *Optics*, 5th ed., Ch. 5 — 한 굴절면의 무수차 Conic(κ = −(n₂/n₁)²), Cartesian Oval.
+- Y. Xu et al., "3D-printed facet-attached microlenses for advanced photonic system assembly," Light: Adv. Manuf. 4, 3 (2023) — L1.
+- P.-I. Dietrich et al., "In situ 3D nanoprinting of free-form coupling elements for hybrid photonic integration," Nat. Photon. 12, 241 (2018) — L2.
 
 - J. A. Arnaud, H. Kogelnik, "Gaussian light beams with general astigmatism," Appl. Opt. 8, 1687 (1969) — 일반 비점수차 Beam.
 - B. Richards, E. Wolf, Proc. R. Soc. A 253, 358 (1959) — 각스펙트럼 + 기하광학(Debye) 결상 계산.

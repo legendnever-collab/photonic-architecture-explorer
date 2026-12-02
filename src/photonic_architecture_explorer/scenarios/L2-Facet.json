@@ -1,0 +1,110 @@
+{
+  "schema": "pae.design/1",
+  "title": "L2 · Literature: printed lens on the SMF facet, InP laser → SMF (Dietrich et al. 2018)",
+  "scenario": "L2-Facet",
+  "description": "One printed lens (n 1.52, uncoated) on the SMF facet, laser 0.06 mm away (assumed working distance).",
+  "wavelength_nm": 1550.0,
+  "ambient_index": 1.0,
+  "ports": {
+    "source": {
+      "label": "InP laser, tapered + AR (Dietrich 2018: 3.0 µm MFD)",
+      "preset": null,
+      "position_mm": [
+        0,
+        0,
+        0
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        3.0,
+        3.0
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "synthetic",
+          "source": "Dietrich et al. 2018: MFD 3.0 µm (one value, taken as circular), AR-coated facet"
+        },
+        "phase": {
+          "provenance": "synthetic",
+          "source": "Flat phase, synthetic assumption"
+        }
+      }
+    },
+    "target": {
+      "label": "SMF (Dietrich 2018: 10 µm MFD)",
+      "preset": null,
+      "position_mm": [
+        0.06,
+        0,
+        0
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        10.0,
+        10.0
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "synthetic",
+          "source": "Dietrich et al. 2018: SMF MFD 10 µm"
+        },
+        "phase": {
+          "provenance": "synthetic",
+          "source": "Flat phase, synthetic assumption"
+        }
+      }
+    }
+  },
+  "lens_design": {
+    "forms": [
+      "none",
+      "bonded"
+    ],
+    "material_index": 1.52,
+    "material_label": "IP-Dip (Dietrich 2018)",
+    "material_source": "Dietrich et al., Nat. Photon. 2018: n = 1.52"
+  },
+  "losses": {
+    "lens_coating": "uncoated",
+    "port_facets": {
+      "target": 1.4677
+    }
+  },
+  "families": {
+    "rank": "total"
+  }
+}

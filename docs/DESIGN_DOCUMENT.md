@@ -117,6 +117,9 @@ Envelope·Keep-out은 엔진 입력의 `package`(available_volume, keepout_bodie
 | `compare` | 두 반사면이 성공해도 Lens Family를 함께 계산(발산각 > 0.02 rad인 모든 Port에 Lens). 수십 초 걸림 |
 | `off` | Lens Family를 계산하지 않음 |
 
+`"rank"`(P11): `mode`(기본, Mode η로 Family 선택) 또는 `total`(손실 예산의 Total Coupling으로 선택, Fresnel·반사면·끝면·흡수 포함).
+`families[].rank_by`에 쓴 기준이 남는다. 예: `"families": {"rank": "total"}`.
+
 반사면 0·1·3개 Family(P4c)는 스위치 없이 자동이다. 직결·반사면 1개는 기하가 맞으면(두 축이 한 직선 위 / 두 축이 Port 앞에서 만남) 항상 계산하고,
 반사면 3개는 더 단순한 구조에서 채택(η ≥ 0.95) 후보가 없을 때만 계산한다.
 
@@ -200,8 +203,9 @@ Port에 `field` 또는 `grating` 중 하나를 주면 엔진이 최적 Overlap G
 | `max_thickness_um` | 최대 두께 [µm], 기본 1000 |
 | `aperture_margin` | 유효 반경 = 여유 × 2.63 w, 1.0~2.0, 기본 1.15(지름 상한에 걸리면 1.0까지 줄임) |
 | `fill` | 배열에서 Lens 지름 / pitch, 0.5~1.0, 기본 0.9 |
-| `forms` | `singlet`(독립 Lens), `surface`(기판 면 Lens), `bonded`(끝면 접합 Lens), `grin`(GRIN Fiber Lens, Fiber Port만) 중 시도할 것. 기본 앞의 셋 |
-| `fabrication` | P7b. `"all"` 또는 `glass_mla`, `polymer_3d`, `polymer_nil`, `fiber_grin`, `silicon`, `glass_molding`, `glass_injection` 목록. 있으면 방식마다 재료·형태·제약으로 설계해 비교한다(시나리오당 수 분) |
+| `forms` | `singlet`(독립 Lens), `surface`(기판 면 Lens), `bonded`(끝면 접합 Lens), `grin`(GRIN Fiber Lens, Fiber Port만), `none`(P11: Lens 없는 Port. `bonded`와 함께 주면 반대쪽 한 Lens가 결상) 중 시도할 것. 기본 앞의 셋 |
+| `material_index` | P11. Lens 재료 굴절률(1 초과 4.5 이하). 있으면 기본 재료 선택 대신 사용. `material_label`·`material_source`(문자열)로 이름·출처 |
+| `fabrication` | P7b. `"all"` 또는 `glass_mla`, `polymer_3d`, `polymer_nil`, `fiber_grin`, `silicon`, `glass_molding`, `glass_injection` 목록. 있으면 방식마다 재료·형태·제약으로 설계해 비교한다(2~3분, 작업자 프로세스 수에 따라) |
 
 | `constraints.substrate` 항목 | 내용 |
 |---|---|

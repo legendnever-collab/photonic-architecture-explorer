@@ -145,6 +145,26 @@ Ferrule이면 Fiber 지름을 1250 µm로, Chip 크기를 알면 직육면체로
 | 최소 R [mm] | 두 반사면 중 가장 강한 곡률의 곡률반경. 클수록 제작이 쉽다 |
 | 통과 최소 MFD | 이 파장·매질에서 발산각 Guard(0.1 rad)를 통과하는 최소 Waist MFD(1310 nm 공기 중 약 8.34 µm) |
 
+## 근접 Lens·배열·손실·Field (P6a~P11)
+
+| 기능 | 입력(왼쪽 "공간·제작 제약" 등) | 결과 카드 | 읽는 법 |
+|---|---|---|---|
+| 다채널 배열 (P6a, P8) | 채널 수, pitch, 행 수·행 pitch, Target pitch | 배열, 채널 지도, 채널별 dB Budget | 최악 채널 η로 후보를 추천한다. 근접 Lens 배열은 Lens 지름 ≤ 0.9 × pitch |
+| 근접 Lens (P7a) | "Lens 크기 제한", 최대 지름·두께, Aperture 여유, Lens 형태 체크, 기판 두께(1T)·Cavity | 근접 Lens (P7a) | 두 Port가 한 축 위에 있을 때. Field 검산 η ≥ 0.95면 채택. Lens 형태 "Lens 없는 Port"를 켜면 한쪽 Port에만 Lens를 두는 결상 Lens도 본다 |
+| 제조 방식 비교 (P7b) | "제조 방식 7종 비교" | 제조 방식 비교 | 방식마다 그 재료·형태·제약으로 만든 최선 η, 또는 만들 수 없는 수치 사유 |
+| Lens 재료 지정 (P11) | "Lens 재료 굴절률"(비우면 자동) | 근접 Lens 표의 재료 열 | 문헌·실제 Resist 굴절률로 설계할 때. JSON에서는 `material_label`·`material_source`로 이름·출처도 남긴다 |
+| 위치 오차 (P8) | `array.position_errors`(JSON) | 정렬 공차, 채널 지도 | 채널·Lens·Target 위치 오차 Monte Carlo의 p90 손실과 오차별 기여 |
+| 손실·Total Coupling (P9) | 손실 설정: Lens·Glass 코팅(무코팅/AR), 반사면 재료, Port 끝면(Fiber 포함/제외, JSON에서는 Port별 굴절률), 흡수 | 손실·Total Coupling (P9), 후보 표 Total 열 | Mode η × Fresnel × 반사 × 끝면 × 흡수 = Total. 편광별 값과 PDL |
+| Family 순위 기준 (P11) | "Family 순위 기준": Mode η / Total Coupling | Family 비교의 선택 이유 | Total Coupling으로 고르면 무코팅 고굴절률 Lens(예: Silicon)처럼 Fresnel 손실이 큰 구조가 뒤로 간다 |
+| Sampled Field·Grating (P10) | Design Document JSON의 Port `field`(Sampled 복소 배열 또는 Grating 주기·n_eff·감쇠 길이)를 "열기"로 불러옴 | Port Field·Grating (P10), 손실의 Field 성분 항목 | Field는 최적 Overlap Gaussian으로 설계하고, Gaussian 성분(%)을 손실에 넣는다 |
+
+**문헌 비교 시나리오.** L1-FaML(Xu 2023)·L2-Facet(Dietrich 2018)은 3D 프린트 Lens 실측과 엔진 예측을 비교하는 예제다. 엔진 예측은 실측보다
+0.3~1.0 dB 낮게(좋게) 나온다. 차이는 Edge coupler 내부 전이, 인쇄 형상 오차, 정렬처럼 모델 밖 항목이다([VALIDATION](VALIDATION.md)).
+실제 제품 손실을 예측할 때는 이 항목을 따로 더한다.
+
+**계산 시간.** 대부분의 시나리오는 1분 안에 끝난다. 제조 방식 7종 비교와 근접 Lens 배열은 Lens 형태·쌍마다 Field 검산을 하므로 오래 걸린다.
+이 계산은 CPU 코어 수만큼 병렬로 돈다(최대 8, 환경 변수 `PAE_WORKERS`로 조정, `1`이면 직렬). 결과는 직렬과 같다.
+
 ## 설계 산출물 내보내기 (P5)
 
 Design 후 상단 **설계 산출물**을 누르면 선택한 후보(표에서 고른 행, 없으면 1순위)의 ZIP을 받습니다. 1초 안팎이 걸립니다.
@@ -158,6 +178,7 @@ Design 후 상단 **설계 산출물**을 누르면 선택한 후보(표에서 �
 | `report.html` | 후보 보고서: 요약, 비교한 구조, 후보, 구성, 정렬·공차, 도면, 안내, 가정 | 브라우저에서 열고 PDF로 인쇄 |
 | `model/assembly.gltf` | 3D 모델(glTF 2.0, m 단위, 주광선 포함) | 3D Viewer, Blender, 일부 CAD |
 | `model/stl/*.stl` | 부품별 닫힌 STL(mm 단위) | CAD 배치 검토, 3D 프린트 Mock-up |
+| `model/assembly.step` | 전체 부품 Faceted STEP(AP214, mm, 부품마다 닫힌 Solid, 곡면은 삼각형 면) | SolidWorks·Fusion·FreeCAD·CATIA 배치·간섭·지그 설계. 광학면 제작에는 보고서의 면 식을 쓴다 |
 | `design.pae-design.json` | 입력 문서 | 재현 |
 
 - 부호: 10 Source Port, 12 Source 몸체, 20 Target Port, 22 Target 몸체, 30·32 렌즈, 40·42·44 반사면, 50 광 빔, 60 투명 기판.

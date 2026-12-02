@@ -264,7 +264,7 @@ S2a-1310-glass 0.958 → 0.956, S4 0.994~0.999 → 0.995~0.999, S4-glass 0.987~0
 | 광선 검산의 맹점 | Lens 쌍 2 mm, Waist 2.5 µm(두 평행광 Waist가 z_R보다 멀리 떨어짐) | 광선 1.000, 근축 0.670, Field 0.6745(CI 0.6744). 테두리 접힘 전력은 10차 Aplanatic 맞춤(least_squares)이 플랫폼마다 조금 다른 테두리 모양에 닿아 9e-6(로컬)~3e-3(CI, Invalid)로 달라져 검사는 η·수렴만 본다. 처음 쓴 SSC 쌍 1 mm는 첫 Lens 테두리 회절 무늬가 둘째 Lens Slab 광선 사상을 흔들어 접힘 한계(1e-3) 경계에서 0.86~0.91·Invalid로 흔들려 바꿨다 |
 | 근접 영역 | SMF Lens 2 z_R | 광선 1.000, Field 0.980 |
 | 역방향 | 같은 Lens를 반대 방향으로(평행광 → SSC) | 0.99921 대 0.99914 |
-| SSC 단일 원뿔면 | 끝면 접합 Lens, SSC 3 µm | 0.72(진폭 분포 왜곡, 사인 조건 불만족) |
+| SSC 단일 원뿔면 | 끝면 접합 Lens, SSC 3 µm | 0.72 → P11 Conic 부호 수정 후 0.99 |
 | 기판·Cavity | 상면·하면·Cavity 밖 판정, 문서 검증(`lens_design`, `constraints.substrate`) | 경로·메시지 |
 | 화면 | S7-A Family 선택, 양쪽 Lens 행, Field 검산 Computed, 배열 카드 | — |
 
@@ -276,6 +276,58 @@ S2a-1310-glass 0.958 → 0.956, S4 0.994~0.999 → 0.995~0.999, S4-glass 0.987~0
 
 **Field 검산 수렴 기준**: 샘플 2배·창 1.25배에서 η 변화 ≤ 3e-3. 단일 Lens 예제는 1e-6 수준, 두 Lens 예제는 SSC 쪽 Lens 테두리 근처에서 1e-3 수준까지 움직였다.
 광선 검산의 1e-4보다 넓은 기준이므로, η가 채택 기준(0.95)이나 Gate(0.90)에서 3e-3 안이면 결과를 경계로 본다.
+
+## P11(공개 문헌 비교·STEP)에서 추가한 검사
+
+`tests/test_p11_validation.py`, 시나리오 L1-FaML·L2-Facet, `scripts/check_app.py`(L2 입력·Lens 없는 Port 표시).
+
+**문헌 비교(Gate).** 두 문헌 모두 3D 프린트(Two-photon lithography) Lens로 Edge 결합한 실측이다. 문헌 값(MFD, Resist 굴절률, 무코팅)을 그대로
+넣고, 문헌에 없는 간격만 가정했다. 비교는 Total Coupling 손실(dB)이며 Family는 `families.rank = "total"`로 골랐다.
+
+| 항목 | L1: Xu et al. 2023 (FaML 쌍) | L2: Dietrich et al. 2018 (SMF 끝면 Lens) |
+|---|---|---|
+| 구성 | SMF-28(10.4 µm) → 인쇄 Lens 2개 → SiP Edge coupler(2.5 µm), 1550 nm | InP Laser(3.0 µm, AR, 1590 nm) → SMF 끝면 인쇄 Lens → SMF(10 µm) |
+| 재료 | VanCore A n 1.53, 무코팅 | IP-Dip n 1.52, 무코팅 |
+| 가정 | Fiber–칩 끝면 간격 0.6 mm(문헌에 없음) | Laser–Fiber 끝면 0.06 mm(문헌에 없음), 1550 nm에서 계산(MFD가 1550 nm 값) |
+| 엔진 설계 | Fiber 쪽 접합 Lens Ø 108 µm·몸체 275 µm, 칩 쪽 Ø 32 µm·몸체 36 µm(Apex 간격 289 µm; 문헌 Spot 위치로 본 간격 ≈ 430 µm) | Laser 쪽 Lens 없음, Fiber 쪽 결상 접합 Lens Ø 35 µm·몸체 45 µm(작동거리 15 µm) |
+| 근접장 η | 0.994(Mode 0.025 dB) | 0.972(Mode 0.121 dB) |
+| Fresnel(Lens) | 0.390 dB(두 면 n 1.53 ↔ 공기) — 문헌 추정 ≈ 0.4 dB | 0.189 dB(n 1.52 ↔ 공기) — 문헌의 이론 한계 0.2 dB |
+| Port 끝면 | 0.006 dB(1.4677 ↔ 1.53, 1.53 ↔ 1.444) | 0.001 dB(1.52 ↔ 1.4677) |
+| **예측 합계** | **0.42 dB** | **0.31 dB** |
+| **실측** | **1.44 dB**(TE, 4개 Loopback 평균, 칩 내부 손실 보정) | **0.6 dB**(η 88 %) |
+| 차이 | 1.02 dB | 0.29 dB |
+| 원인 | 저자 분해: Fresnel ≈ 0.4 dB + **Edge coupler 전이·Mode 불일치 ≈ 1.0 dB**(분리 안 됨). 엔진은 SiP Mode를 끝면의 이상 Gaussian으로 두므로 전이 손실이 없다. 엔진 예측(0.42)은 저자의 Fresnel 추정과 맞고, 남는 1.0 dB는 모델 밖 항목이다 | 저자 이론 한계 0.2 dB(Fresnel만, 이상 Lens 형상)와 실측 0.6 dB 사이 0.4 dB는 인쇄 형상 오차·정렬·Laser Mode의 비 Gaussian 성분으로 본다. 엔진은 한 면 Lens의 잔여 수차 0.12 dB를 더 계산해 0.31 dB |
+
+정리: 모델 안 항목(Mode·Fresnel·끝면)은 두 문헌 모두 저자 분해와 0.01~0.1 dB 안에서 맞는다. 엔진은 실측보다 낙관적이며 차이는
+모델 밖 항목(Edge coupler 내부, 제작 형상 오차, 정렬)이다. 설계 결과를 실측 예측으로 쓸 때는 이 항목을 따로 더해야 한다.
+
+| 대상 | 검사 | 결과 |
+|---|---|---|
+| 한 면 Conic(수정) | 점 → 평면파 Conic κ = −(n₂/n₁)², SSC 2.5 µm(Lens 안 NA 0.26), 반경 28 µm | Field η 0.97(이전 κ = −(n₁/n₂)²: 0.46) |
+| 접합 Lens 유효 반경 | 타원면 위치의 Beam으로 R = 여유 × 2.63 w(z(R)), 면 끝을 넘으면 거절 | 해의 잔차 1e-10 m |
+| 결상 접합 Lens | 근축 t·φ 해(Brentq) + Oval Fit + 근접장 다듬기 | 근접장 η ≥ 0.95, 몸체 < Port 간격 |
+| Lens 없는 Port | L2에서 Source `none` + Target `bonded` 선택 | 화면 표시 "Lens 없음" |
+| 재료 지정 | `material_index` 1.53이 Lens 재료·Port 결합 매질로 쓰임 | 정확히 일치 |
+| Family 순위 | `rank = total`: L1에서 Silicon Lens 쌍(Mode η 0.998, Total 0.419)이 아니라 인쇄 Lens 쌍(Total 0.908) 선택 | `families[].rank_by = "total"` |
+| Faceted STEP | AP214 FACETED_BREP, 부품마다 CLOSED_SHELL, 모든 모서리가 반대 방향으로 한 번씩, 부피 = Mesh 부피 | 1e-6(상대). OpenCascade(cadquery-ocp 8.0.1, 외부 검사, 저장소 의존성 아님)에서 T1·S1을 읽어 Solid 4개, `BRepCheck` 유효, 부피 일치(1e-9 mm³) |
+
+**계산 시간(P11).** `python scripts/build_scenarios.py`가 시나리오별 시간을 출력한다. 아래는 이 개발 환경(2 vCPU 컨테이너, `PAE_WORKERS=2`)의
+측정값이다. 병렬 실행 결과는 직렬과 같다(후보·Guard 연구·Family 표의 SHA-256 비교: S1, S3, S4, S7-A, S8-A, T6, T7, L1).
+
+| 구분 | 시나리오(초) |
+|---|---|
+| ≤ 30 s | S1 12.7, S2a-1310 2.7, S2a-1550 3.0, S2b-1550 2.3, S2a-1310-glass 18.1, S2a-1550-glass 25.1, S2b-1550-glass 18.5, S2b-1550-glass-deep 22.4, S4 7.5, S4-glass 17.1, T1 16.7, T2 4.2, L2 3.8 |
+| 30~60 s | S3 36.6(직렬 72), S5 38.6, T3 36.8, T4 48.8, T5 33.2, S6 31.3, S6-127 30.2, L1 51.2(직렬 84), S10-B 51.8, S10-F 34.7, S8-A 44.5, S8-A2 37.6 |
+| 목표(1분) 초과 | T6 104.7(Lens + 반사면 3개), T7 63.9(타원 직결), S7-A50 72.4 |
+| 제조 방식 비교(목표 2분) | S7-A 176.9(직렬 310), S7-B 129.7 |
+
+2 vCPU에서는 일반 시나리오 28개 중 25개가 1분 안에 끝났고, 제조 방식 비교 2개는 2분을 넘었다. 작업 단위 시간을 재서 계산한 추정으로는
+4코어(작업자 3)에서 S7-A가 약 2분, 8코어(작업자 7)에서 약 1.9분이다. 가장 긴 단일 작업(한 방식·한쪽의 Lens 형태 설계, 약 57 s)이 하한을 정한다.
+이 하한을 낮추려면 Lens 형태 설계를 폭·형태 단위로 더 나눠야 한다(v1.0 이후 과제).
+
+**P11에서 고친 것(Conic).** P7a부터 접합·기판 면 Lens의 Conic 부호가 반대였다(κ = −(n₁/n₂)²). 낮은 NA(SMF·LDW)에서는 Field η 차이가
+작아 시나리오 상태는 바뀌지 않았지만, SSC·Laser 크기 Port에 붙인 접합 Lens는 구면수차로 0.8 안팎에 머물렀다. 수정 후 L1의 Lens 쌍
+Field η는 0.82 → 0.994다. 기준(η ≥ 0.95)과 Guard는 그대로다. 전체 시나리오 재생성에서 기대값 불일치는 0건이었다.
 
 ## P10(Field·Grating)에서 추가한 검사
 
@@ -402,7 +454,8 @@ Gate(방식마다 설계 또는 수치 사유)는 두 시나리오 모두 통과
 
 ## 근거의 한계
 
-- 후보 생성은 Scalar Paraxial Gaussian(동일평면은 분리형, 비동일평면은 2×2 q-tensor) 범위다. Glass는 평면 상면 하나와 균질 굴절률만 모델링한다.
-- Guard(발산각 0.1 rad, 3w·|κ| 0.15)는 Screening 규칙이며 오차의 엄밀한 상한이 아니다. 비근축 검산에서 Guard 안의 후보도 Coma로 η가 크게 떨어질 수 있음을 확인했다.
-- Total Coupling, Vector Field, 조립 공차·수율, 전체 Package Clearance, 특허성은 Uncomputed다.
-- 비근축 검산은 Scalar·기하광학 반사(Debye 방식)이며 Aperture 모서리 회절, 편광, Fresnel 계수는 포함하지 않는다. 이전 Physical Optics·Vector 연구 산출물은 [archive/wave-research](../archive/wave-research/README.md)에 보관했다.
+- 후보 생성은 Scalar Paraxial Gaussian(동일평면은 분리형, 비동일평면은 2×2 q-tensor) 범위다. Glass는 평면 면과 균질 굴절률로 모델링한다.
+- Guard(발산각 0.1 rad, 3w·|κ| 0.15, 입사각 70°, Aperture tail 10⁻⁶)는 Screening 규칙이며 오차의 엄밀한 상한이 아니다.
+- 비근축·근접장 검산은 Scalar다. Aperture 모서리 회절, Vector 근접장은 포함하지 않는다. Fresnel·반사·편광은 손실 예산(P9)에서 주광선 기준으로 계산한다.
+- 공개 문헌 비교(L1·L2)에서 엔진은 실측보다 0.3~1.0 dB 낙관적이었다. 차이는 Edge coupler 내부 전이, 제작 형상 오차, 정렬처럼 모델 밖 항목이다.
+- 형상 출력(SVG·glTF·STL·STEP)은 개념 설계다. 광학면 제작에는 보고서·결과 JSON의 면 식을 쓴다. 특허성·FTO는 판단하지 않는다.

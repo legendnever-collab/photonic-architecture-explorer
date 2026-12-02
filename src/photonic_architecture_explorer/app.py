@@ -24,7 +24,7 @@ from . import api
 from .design_document import SCHEMA
 from .presets import load_presets
 
-VERSION = '0.8.0'
+VERSION = '0.9.0'
 MAX_BODY = 2 * 1024 * 1024
 MAX_EXPORT_BODY = 16 * 1024 * 1024  # P5 export carries the document and the full result
 PACKAGE = resources.files(__package__)
@@ -136,6 +136,8 @@ def main(argv=None):
     parser.add_argument('--port', type=int, default=8770)
     parser.add_argument('--open', action='store_true', help='open the default browser')
     args = parser.parse_args(argv)
+    from . import parallel
+    parallel.enable()   # P11: lens options and field checks in worker processes
     server = make_server(args.port)
     url = f'http://127.0.0.1:{server.server_address[1]}/'
     print(f'Photonic Architecture Explorer {VERSION}: {url}  (Ctrl+C로 종료)', flush=True)

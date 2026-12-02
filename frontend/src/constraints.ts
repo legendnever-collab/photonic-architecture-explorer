@@ -76,6 +76,20 @@ export function constraintsCard(store: Store, rerender: () => void) {
   });
   card.append(el('div', { class: 'field', title: '비교 모드는 Lens를 붙일 수 있는 모든 Port(발산각 > 0.02 rad)에 Micro-lens를 두고 따로 계산합니다(수십 초)' },
     el('label', {}, 'Lens Family (P4)'), select));
+  const rank = el('select', { 'data-key': 'families.rank' },
+    ...[['mode', 'Mode η'], ['total', 'Total Coupling (Fresnel·반사면·끝면 포함)']]
+      .map(([value, label]) => el('option', { value }, label))) as HTMLSelectElement;
+  rank.value = doc.families?.rank ?? 'mode';
+  rank.addEventListener('change', () => {
+    const next = clone(doc);
+    const fam = { ...(next.families ?? {}) };
+    if (rank.value === 'total') fam.rank = 'total'; else delete fam.rank;
+    next.families = fam;
+    store.set({ doc: next });
+    rerender();
+  });
+  card.append(el('div', { class: 'field', title: 'Family를 고를 때 쓰는 값입니다. Total Coupling은 손실 예산(아래 손실 설정)을 먼저 계산해 비교합니다' },
+    el('label', {}, 'Family 순위 기준 (P11)'), rank));
 
   // P9: loss budget options
   const lo: LossOptions = doc.losses ?? {};
@@ -210,13 +224,17 @@ export function constraintsCard(store: Store, rerender: () => void) {
     fab.addEventListener('change', () => setLens((l) => { if (fab.checked) l.fabrication = 'all'; else delete l.fabrication; }));
     card.append(el('label', { class: 'check', title: '유리 MLA, 폴리머 3D 프린트·NIL, Fiber 끝 GRIN, Si, Glass molding, Glass injection molding의 재료·형태·제약으로 각각 설계해 비교합니다(수 분)' },
       fab, ' 제조 방식 7종 비교 (P7b)'));
-    const forms: [NonNullable<LensDesignSpec['forms']>[number], string][] = [['singlet', '독립 Lens'], ['surface', '기판 면 Lens'], ['bonded', '끝면 접합 Lens'], ['grin', 'GRIN Fiber Lens']];
-    const chosen = ld.forms ?? forms.map(([k]) => k);
+    card.append(numberRow('lens_design.material_index', 'Lens 재료 굴절률 (비우면 자동 선택)', ld.material_index ?? null, 0.001,
+      (v) => setLens((l) => { if (v == null) { delete l.material_index; delete l.material_label; delete l.material_source; } else l.material_index = v; })));
+    const forms: [NonNullable<LensDesignSpec['forms']>[number], string][] = [['singlet', '독립 Lens'], ['surface', '기판 면 Lens'], ['bonded', '끝면 접합 Lens'],
+      ['grin', 'GRIN Fiber Lens'], ['none', 'Lens 없는 Port (반대쪽 접합 Lens 하나로 결상)']];
+    const defaults: NonNullable<LensDesignSpec['forms']> = ['singlet', 'surface', 'bonded'];   // the engine's default forms
+    const chosen = ld.forms ?? defaults;
     for (const [key, label] of forms) {
       const box = el('input', { type: 'checkbox', 'data-key': `lens_design.forms.${key}` }) as HTMLInputElement;
       box.checked = chosen.includes(key);
       box.addEventListener('change', () => setLens((l) => {
-        const now = new Set(l.forms ?? forms.map(([k]) => k));
+        const now = new Set(l.forms ?? defaults);
         if (box.checked) now.add(key); else now.delete(key);
         l.forms = now.size ? [...now] : undefined;
       }));

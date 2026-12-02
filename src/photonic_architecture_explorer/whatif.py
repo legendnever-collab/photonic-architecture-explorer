@@ -75,8 +75,15 @@ def parameters(document):
 
 
 def study(document, budget_seconds=90.0):
+    """One placement at a time; runs serially (P11): its time budget was set for one process."""
     if not document.get('medium_block'):
         return None
+    from . import parallel
+    with parallel.serial():
+        return _study(document, budget_seconds)
+
+
+def _study(document, budget_seconds):
     started = time.perf_counter()
     rows = []
     for parameter, original in parameters(document):

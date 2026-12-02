@@ -114,7 +114,7 @@ class StudyTest(unittest.TestCase):
         doc, result = designed('S6')
         asm = assembly.build(doc, result)
         figs, _ = figures.figure_set(asm)
-        html = report.build(asm, result, figs, drawing.sheet(asm), "0.8.0", '2026-01-01')
+        html = report.build(asm, result, figs, drawing.sheet(asm), "0.9.0", '2026-01-01')
         self.assertIn('다채널 배열', html)
 
     def test_no_array_no_review(self):

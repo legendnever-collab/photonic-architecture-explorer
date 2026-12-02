@@ -125,15 +125,17 @@ class FieldReference(unittest.TestCase):
 
 class CloseLensDesign(unittest.TestCase):
 
-    def test_single_surface_cannot_carry_an_ssc_mode(self):
-        """Measured limit: a bonded single conic surface on a 3 µm SSC leaves η ≈ 0.72 (non-Gaussian, defocused)."""
+    def test_single_surface_carries_an_ssc_mode(self):
+        """A bonded single conic surface on a 3 µm SSC: η 0.99 with the point-to-plane conic κ = −(n₂/n₁)² (P11 fix;
+        the P7a sign κ = −(n₁/n₂)² left η ≈ 0.72, which this test used to record as a limit)."""
         q = Gaussian.from_radii((1.5e-6, 1.5e-6), LAM, 1.0).q
         side = closelens._surface_side('bonded', q, 1.0, LAM, None, SILICA, 1.0, math.inf, 1.15, w_out=12e-6)
         length = side.surfaces[0].z + 100e-6
         q_in = closelens._port_q(q, 1.0, SILICA)
         q_end, _ = closelens.trace(q_in, SILICA, side.paraxial, length)
         r = wave.check(wave.Stack(length, SILICA, side.surfaces), LAM, q_in, q_end, 2 * side.radius)
-        self.assertLess(r['normalized_mode_overlap'], 0.8)
+        self.assertGreater(r['normalized_mode_overlap'], 0.98)
+        self.assertAlmostEqual(side.surfaces[0].conic, -(1 / SILICA) ** 2, places=12)
 
     def test_pitch_sets_the_lens_and_the_collimated_reach(self):
         doc = {'array': {'channels': 8, 'pitch_um': 127.0}}

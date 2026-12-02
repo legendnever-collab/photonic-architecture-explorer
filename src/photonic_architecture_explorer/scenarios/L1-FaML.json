@@ -1,0 +1,110 @@
+{
+  "schema": "pae.design/1",
+  "title": "L1 · Literature: 3D-printed FaML pair, SMF → SiP edge coupler (Xu et al. 2023)",
+  "scenario": "L1-FaML",
+  "description": "Two printed lenses (n 1.53, uncoated) on the fibre and SiP facets, 0.6 mm apart (assumed).",
+  "wavelength_nm": 1550.0,
+  "ambient_index": 1.0,
+  "ports": {
+    "source": {
+      "label": "Corning SMF-28 Ultra · 1550 nm",
+      "preset": "smf28-ultra-1550",
+      "position_mm": [
+        0,
+        0,
+        0
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        10.4,
+        10.4
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "measured",
+          "source": "Corning Incorporated, Corning SMF-28 Ultra Optical Fiber, Product Information PI1424 · PI1424, Optical Specifications, p. 1 · t=vertical axis (Circular scalar MFD)"
+        },
+        "phase": {
+          "provenance": "assumed",
+          "source": "Flat phase (1/R = 0) at the external reference plane is an assumption; the source reports intensity only"
+        }
+      }
+    },
+    "target": {
+      "label": "SiP edge coupler (Xu 2023: 2.5 µm MFD)",
+      "preset": null,
+      "position_mm": [
+        0.6,
+        0,
+        0
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        2.5,
+        2.5
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "synthetic",
+          "source": "Xu et al. 2023: 2.5 µm MFD at the facet (one value, taken as circular)"
+        },
+        "phase": {
+          "provenance": "synthetic",
+          "source": "Flat phase, synthetic assumption"
+        }
+      }
+    }
+  },
+  "lens_design": {
+    "forms": [
+      "bonded"
+    ],
+    "material_index": 1.53,
+    "material_label": "VanCoreA (Xu 2023)",
+    "material_source": "Xu et al., Light Adv. Manuf. 2023: n = 1.53 at 1550 nm"
+  },
+  "losses": {
+    "lens_coating": "uncoated",
+    "port_facets": {
+      "source": 1.4677,
+      "target": 1.444
+    }
+  },
+  "families": {
+    "rank": "total"
+  }
+}

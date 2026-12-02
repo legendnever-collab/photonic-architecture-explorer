@@ -600,6 +600,24 @@ def pareto(points, keys):
     return front
 
 
+def _check_and_correct(candidate, document, constraints):
+    """Non-paraxial check of one candidate and, when computed, its coma-correcting surfaces (P4)."""
+    from . import nonparaxial
+    try:
+        check = nonparaxial.check_candidate(candidate, document)
+    except (DomainError, ValueError, ArithmeticError) as exc:
+        check = {'status': 'Uncomputed', 'reason': str(exc)}
+    corrected = None
+    if CORRECT_SURFACES and check.get('status') == 'Computed':
+        from . import freeform  # P4: coma-correcting third/fourth-order sag terms
+        candidate = {**candidate, 'nonparaxial_check': check}
+        try:
+            corrected = freeform.correct_candidate(candidate, document, constraints)
+        except (DomainError, ValueError, ArithmeticError) as exc:
+            corrected = {'status': 'Uncomputed', 'reason': str(exc)}
+    return check, corrected
+
+
 def design_continuous(document, constraints=Constraints(), *, include_map=True, nonparaxial_checks=True, grid_points=None,
                       extra_roles=()):
     """Two fixed Ports (M3A-1 document, optional package) in; verified concepts out."""
@@ -730,18 +748,12 @@ def design_continuous(document, constraints=Constraints(), *, include_map=True, 
             attempt(far, 'pareto_alternative')
         accepted = add_tolerance_roles(accepted)
         if accepted and nonparaxial_checks:
-            from . import nonparaxial
-            for candidate in accepted:
-                try:
-                    candidate['nonparaxial_check'] = nonparaxial.check_candidate(candidate, document)
-                except (DomainError, ValueError, ArithmeticError) as exc:
-                    candidate['nonparaxial_check'] = {'status': 'Uncomputed', 'reason': str(exc)}
-                if CORRECT_SURFACES and candidate['nonparaxial_check'].get('status') == 'Computed':
-                    from . import freeform  # P4: coma-correcting third/fourth-order sag terms
-                    try:
-                        candidate['freeform'] = freeform.correct_candidate(candidate, document, constraints)
-                    except (DomainError, ValueError, ArithmeticError) as exc:
-                        candidate['freeform'] = {'status': 'Uncomputed', 'reason': str(exc)}
+            from . import parallel   # P11: candidates are checked and corrected independently (worker processes)
+            for candidate, (check, corrected) in zip(accepted, parallel.pmap(
+                    _check_and_correct, [(candidate, document, constraints) for candidate in accepted])):
+                candidate['nonparaxial_check'] = check
+                if corrected is not None:
+                    candidate['freeform'] = corrected
             relabel_nonparaxial(accepted)
         result['candidates'] = accepted
         result['search']['verification'] = ledger
