@@ -317,7 +317,14 @@ def _native_block_scenes(records, problem):
     crossing = problem['crossing']
     original = getattr(adapt_ports(problem['ambient_engine']), crossing.side)
     arrival = adapt_ports(problem['engine']).target.mode.q if crossing.side == 'target' else None
+    engine_target = adapt_ports(problem['engine']).target
+    lam_n = engine_target.mode.wavelength / engine_target.mode.index
     for record in records:
+        last = record['scene']['beam']['samples'][-1]
+        if crossing.side == 'target' and last.get('curvature_ts_per_m'):
+            # the beam that arrives at the block surface (forward), not the Target mode traced back (mode viewer)
+            arrival = tuple(1 / complex(c, -lam_n / (math.pi * (w * 1e-6) ** 2))
+                            for c, w in zip(last['curvature_ts_per_m'], (last['radius_t_um'], last['radius_s_um'])))
         extend_with_crossing(record['scene'], crossing, original, arrival)
         for mirror in record['scene']['mirrors']:
             mirror['tir_possible'] = tir_possible(problem['block'].index, problem['ambient_index'], mirror['incidence_deg'])

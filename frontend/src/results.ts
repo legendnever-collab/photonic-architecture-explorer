@@ -43,7 +43,7 @@ export class ResultsPanel {
     if (current.candidates.length) {
       this.root.append(this.table(current.candidates));
       const selected = this.store.selectedCandidate;
-      if (selected && (selected.family === 'exact' || selected.family === 'near_match')) this.root.append(this.detail(selected));
+      if (selected && (selected.family === 'exact' || selected.family === 'near_match' || selected.family === 'single_reflector')) this.root.append(this.detail(selected));
     }
     if ((current.families ?? []).length > 1) this.root.append(this.familyCard(current.families!));
     if (current.lens_review) this.root.append(this.lensReview(current.lens_review));
