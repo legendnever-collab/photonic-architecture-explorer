@@ -29,6 +29,9 @@
 ## 작업 방식
 
 - Phase마다 브랜치(`phase/p<N>-<name>`)를 두고 Draft PR로 올린다. main 병합은 Phase 단위로 사용자 승인 후에만 한다.
+- CI 단계(2026-12-06): Draft PR의 Push와 main Push는 핵심 검증(Python 3.12 전체 Physics 테스트·Fixture·시나리오 출력, 브라우저 검사)만 돈다.
+  병합 전에는 PR을 Ready for review로 바꿔 전체 검증(Python 3.11 추가, Windows 패키지·전체 테스트)이 통과한 뒤 사용자 승인을 받는다.
+  `release/v*` Push는 Windows 전체 테스트·패키지 검사 후 Release를 올린다. 일반 Artifact 보관은 3일이다(배포 ZIP은 Release에 있다).
 - 물리 변경 후 `PYTHONPATH=src python scripts/validate.py`와 `python -m unittest discover -s tests`를 실행한다.
   시나리오 정의를 바꾸면 `python scripts/build_scenarios.py`로 Fixture를 다시 만든다.
 - PR마다 `docs/DECISIONS.md`에 10줄 이내 항목을 추가한다: 새로 가능해진 설계 판단, 주요 기술 선택, 남은 한계.
