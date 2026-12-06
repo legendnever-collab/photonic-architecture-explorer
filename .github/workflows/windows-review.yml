@@ -1,11 +1,19 @@
 name: Windows offline package
+# Full cross-platform tier (2026-12-06): runs when a PR is ready for review (required before a merge) and on manual
+# dispatch, not on every push to a Draft PR. A release/v* → main PR is skipped: the Windows release workflow has
+# already built and checked the same commit.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true  # a newer push to the same PR supersedes the run
 jobs:
   bundled-review:
+    if: github.event_name == 'workflow_dispatch' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'release/'))
     runs-on: windows-latest
     timeout-minutes: 300  # tests ≈ 100 min + package check ≈ 110 min on windows-latest (P7b·P8, measured 12/1)
     env:
@@ -47,9 +55,11 @@ jobs:
             dist/windows/*.sha256
             dist/windows/Photonic-Architecture-Explorer-Windows-x64/PACKAGE_MANIFEST.json
           if-no-files-found: error
+          retention-days: 3  # review copy; the published ZIP lives in GitHub Releases
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows-package-evidence
           path: results/runtime-windows-package/
           if-no-files-found: warn
+          retention-days: 3

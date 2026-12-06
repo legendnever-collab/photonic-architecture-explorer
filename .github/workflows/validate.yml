@@ -1,10 +1,18 @@
 name: Photonic physics validation
+# CI tiers (2026-12-06): every push to a Draft PR and every push to main run the core set — full physics tests,
+# scenario fixtures and outputs on Python 3.12, and the browser check. A PR that is ready for review (the state
+# required before a merge) and a manual run add Python 3.11; the Windows workflow joins at the same point.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [main, feature/m1-two-reflector, feature/m2-bounded-diagnostics, assessment/m25-external-port, feature/m3a-external-adapter, feature/m3b-inspector]
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: physics-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}  # a newer push to the same PR supersedes the run
 jobs:
   physics:
     runs-on: ubuntu-latest
@@ -12,7 +20,8 @@ jobs:
       PAE_WORKERS: '3'  # P11: worker processes for the independent design steps (4-vCPU runner)
     strategy:
       matrix:
-        python: ['3.11', '3.12']
+        # core: 3.12; full (ready PR, manual): 3.11 and 3.12
+        python: ${{ fromJSON(((github.event_name == 'pull_request' && !github.event.pull_request.draft) || github.event_name == 'workflow_dispatch') && '["3.11", "3.12"]' || '["3.12"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +40,7 @@ jobs:
         with:
           name: physics-evidence-python-${{ matrix.python }}
           path: results/
+          retention-days: 3
   app-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -59,3 +69,4 @@ jobs:
           name: p1-workspace-browser-evidence
           path: results/runtime-p1-browser/
           if-no-files-found: error
+          retention-days: 3
