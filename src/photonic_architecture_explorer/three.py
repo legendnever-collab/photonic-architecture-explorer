@@ -312,7 +312,8 @@ def record(ports, pick, rank, tolerances=None, nonparaxial_check=True):
         for kk in range(25):
             z = length * kk / 24
             samples.append({'segment': j, 'distance_mm': (travelled + z) * 1e3, 'point_mm': list((start + direction * z) * 1e3),
-                            'radius_t_um': _radius(q[0] + z, lam_n) * 1e6, 'radius_s_um': _radius(q[1] + z, lam_n) * 1e6})
+                            'radius_t_um': _radius(q[0] + z, lam_n) * 1e6, 'radius_s_um': _radius(q[1] + z, lam_n) * 1e6,
+                            'curvature_ts_per_m': [(1 / (q[0] + z)).real, (1 / (q[1] + z)).real]})
         travelled += length
         if j < 3:
             for axis in (0, 1):

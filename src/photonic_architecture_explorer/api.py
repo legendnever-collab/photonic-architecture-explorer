@@ -375,9 +375,8 @@ def extra_families(engine_input, constraints, problem, tolerances=None, need_mor
 
 
 def _total_score(c):
-    """P11 families.rank 'total': Total Coupling of the loss budget, the mode η where no budget was computed."""
-    total = c['metrics'].get('total_coupling')
-    return total if total is not None else _final_eta(c)
+    """P11 families.rank 'total': Total Coupling of the loss budget (None where no budget was computed)."""
+    return c['metrics'].get('total_coupling')   # P12: a candidate without a loss budget does not outrank one with it
 
 
 def compare_families(report, mirror_candidates, lens_review, lens_mode, extra=(), score=None):
@@ -653,11 +652,26 @@ def design(document):
     return _strip_private(result)
 
 
+def _eta_method(c):
+    """Short Korean name of the check that gave the candidate's final mode η."""
+    if c.get('close_lens'):
+        return '근접장 Field 검산'
+    check = c.get('nonparaxial_check') or {}
+    if 'physical optics' in (check.get('method') or ''):
+        return 'Physical Optics(Kirchhoff) 검산'
+    if c['metrics'].get('corrected_nonparaxial_overlap') is not None:
+        return '보정 곡면의 비근축 검산'
+    if c['metrics'].get('nonparaxial_overlap') is not None:
+        return '비근축 광선 검산'
+    return '근축 Gaussian(검산 범위 밖)'
+
+
 def loss_review(document, problem, candidates, port_fields=None):
     """P9: loss budget (Fresnel, mirrors, Port facets, absorption, polarization) for every candidate with a scene."""
-    from . import losses
+    from . import losses, modeview
     block = problem.get('block')
     relay = block.index if problem['medium'] == 'block' and block else document['ambient_index']
+    native = adapt_ports(problem['ambient_engine'])
     for c in candidates:
         eta = _final_eta(c)
         if c.get('scene') is None or eta is None:
@@ -667,6 +681,12 @@ def loss_review(document, problem, candidates, port_fields=None):
         if c['loss_budget'].get('status') == 'Computed':
             c['metrics']['total_coupling'] = c['loss_budget']['total_coupling']['average']
             c['metrics']['total_coupling_db'] = c['loss_budget']['total_db']['average']
+        try:   # P12: mode stations and the Korean explanation
+            last = ((c['scene'].get('beam') or {}).get('samples') or [{}])[-1].get('medium')
+            arrival_index = block.index if last == 'block' and block else document['ambient_index'] if last == 'ambient' else relay
+            c['mode_trace'] = modeview.trace(c, native.source, native.target, eta, _eta_method(c), arrival_index)
+        except (KeyError, ValueError, ZeroDivisionError, TypeError, IndexError) as exc:
+            c['mode_trace'] = {'status': 'Uncomputed', 'reason': f'mode trace: {exc}'}
 
 
 def channel_budget(review, candidates):

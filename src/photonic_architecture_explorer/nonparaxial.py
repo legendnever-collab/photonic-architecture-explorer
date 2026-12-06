@@ -35,6 +35,10 @@ SPECTRUM_SIGMAS = 3.6      # half-width of the grid in units of the 1/e² intens
 MAX_DIRECTION_COSINE = 0.95
 CONVERGENCE_LIMIT = 1e-4
 FOLD_LIMIT = 1e-4         # beam power on a folded direction mapping (caustic) above which the ray picture is invalid
+DEBYE_MIN_RAYLEIGH = 10.0  # P12: a powered element closer than this many Rayleigh ranges to a waist is outside the
+                           # ray (Debye) picture: against a physical-optics integral a 45° fold of an SMF mode with its
+                           # exact paraxial curvature reads 0.009 at 1 z_R, 0.855 at 3 z_R, 0.958 at 10 z_R (PO 0.996,
+                           # 0.993, 0.979); a flat element is exact at any distance
 
 
 def mirror_tuple(vertex, normal, second_axis, curvatures, half_aperture, poly=()):
@@ -317,8 +321,48 @@ def overlap(*args, grid=GRID):
             'max_direction_cosine': f['max_direction_cosine'], 'folded_power_fraction': f['folded_power_fraction']}
 
 
+def _vertex(element):
+    return element[1] if isinstance(element[0], str) else element[0]
+
+
+def _powered(element):
+    if isinstance(element[0], str):   # refracting surface: curvature or aspheric terms
+        return element[3] != 0 or any(a != 0 for a in element[5])
+    return element[4] != 0 or element[5] != 0 or any(c != 0 for _, _, c in element[8])
+
+
+def debye_domain(source_q, source_position, target_q, target_position, elements):
+    """P12: distance of the first and last powered reflector from the Source and Target waists, in Rayleigh ranges
+    (smallest principal axis), as (ratio, side); None when no side applies.
+
+    Only reflectors count. The measured failure (docs/VALIDATION.md, P12) is a reflector with the paraxial curvature
+    near a waist, where the ray check is far too low. Lenses are designed by ray fits from the Port point and keep
+    their own validated rules (P7a: ray vs field at 6 z_R 1.0000 vs 0.99998, at 2 z_R 1.000 vs 0.980; `direct`
+    FAR_ZONE; close lenses use the field check). A side whose first powered element is a lens re-images the waist,
+    so that side is not tested here."""
+    powered = [i for i, e in enumerate(elements) if _powered(e)]
+    reflectors = [i for i in powered if not isinstance(elements[i][0], str)]
+    if not reflectors:
+        return None
+    points = [np.asarray(source_position, float), *(np.asarray(_vertex(e), float) for e in elements),
+              np.asarray(target_position, float)]
+    hops = [float(np.linalg.norm(b - a)) for a, b in zip(points[:-1], points[1:])]
+    sides = []
+    if powered[0] == reflectors[0]:
+        sides.append((source_q, sum(hops[:reflectors[0] + 1]), 'Source'))
+    if powered[-1] == reflectors[-1]:
+        sides.append((target_q, sum(hops[reflectors[-1] + 1:]), 'Target'))
+    out = []
+    for q, along, side in sides:
+        for value in np.linalg.eigvals(np.asarray(q, complex)):
+            # Source: q = z from the waist at the Port; Target: the arriving q at the Port (z past its waist)
+            gap = along + value.real if side == 'Source' else along - value.real
+            out.append((abs(gap) / max(value.imag, 1e-30), side))
+    return min(out) if out else None
+
+
 def check(source_q, source_basis, source_position, source_direction, target_q, target_basis, target_position,
-          target_direction, mirrors, k, half_angle):
+          target_direction, mirrors, k, half_angle, domain_test=True):
     """η at GRID and 2·GRID−1 points per axis; converged when two successive grids agree to 1e-4.
 
     Strongly varying phase (large corrections, several aspheric lenses and reflectors) gets up to two more
@@ -327,6 +371,13 @@ def check(source_q, source_basis, source_position, source_direction, target_q, t
     """
     args = (source_q, source_basis, source_position, source_direction, target_q, target_basis, target_position,
             target_direction, mirrors, k, half_angle)
+    domain = debye_domain(source_q, source_position, target_q, target_position, mirrors) if domain_test else None
+    if domain is not None and domain[0] < DEBYE_MIN_RAYLEIGH:
+        return {'status': 'Outside domain', 'rayleigh_distance': domain[0], 'near_waist': domain[1],
+                'reason': (f'a powered element is {domain[0]:.1f} Rayleigh ranges from the {domain[1]} waist '
+                           f'(< {DEBYE_MIN_RAYLEIGH:g}): the ray (Debye) check needs the waists far from curved '
+                           'elements; the paraxial η stands'),
+                'method': 'domain test before the angular-spectrum ray check (P12)'}
     coarse = overlap(*args, grid=GRID)
     fine = overlap(*args, grid=2 * GRID - 1)
     change = abs(fine['eta'] - coarse['eta'])
@@ -405,8 +456,12 @@ def screen(ports, points):
     ranked = []
     for point in chosen:
         try:
+            mirrors = point_mirrors(ports, point)
+            domain = debye_domain(q_s, ports.source.position, q_t, ports.target.position, mirrors)
+            if domain is not None and domain[0] < DEBYE_MIN_RAYLEIGH:
+                continue   # P12: outside the ray (Debye) picture, not ranked by it
             eta = overlap(q_s, a_s, ports.source.position, ports.source.direction, q_t, a_t, ports.target.position,
-                          ports.target.direction, point_mirrors(ports, point), k, angle, grid=SCREEN_GRID)['eta']
+                          ports.target.direction, mirrors, k, angle, grid=SCREEN_GRID)['eta']
         except (DomainError, ValueError, FloatingPointError, np.linalg.LinAlgError):
             continue
         if math.isfinite(eta):
@@ -449,8 +504,8 @@ def _guard_row(point, lengths, result):
             'max_3w_footprint_curvature': point.metrics['max_footprint_slope'],
             'max_divergence_rad': point.metrics['max_divergence_rad'],
             'incidence_deg': point.metrics['incidence_deg'], 'paraxial_overlap': point.metrics['normalized_mode_overlap'],
-            'nonparaxial_overlap': result['normalized_mode_overlap'], 'nonparaxial_status': result['status'],
-            'clipped_power_fraction': result['clipped_power_fraction']}
+            'nonparaxial_overlap': result.get('normalized_mode_overlap'), 'nonparaxial_status': result['status'],
+            'clipped_power_fraction': result.get('clipped_power_fraction')}
 
 
 def guard_study(engine_document, constraints, cases=4):

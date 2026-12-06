@@ -1044,7 +1044,8 @@ def build_scene(lay, src, tgt, trim, entries):
         k = next((i for i, (a, b) in enumerate(zip(cuts[:-1], cuts[1:])) if a - 1e-12 <= z <= b + 1e-12), len(segments) - 1)
         beam.append({'segment': min(k, len(segments) - 1), 'distance_mm': z * 1e3, 'point_mm': list(_world(lay, z) * 1e3),
                      'radius_t_um': radius(q[0], lay.wavelength, n) * 1e6,
-                     'radius_s_um': radius(q[1], lay.wavelength, n) * 1e6})
+                     'radius_s_um': radius(q[1], lay.wavelength, n) * 1e6,
+                     'curvature_ts_per_m': [(1 / q[0]).real, (1 / q[1]).real]})
     points = [list(_world(lay, z) * 1e3) for z in cuts]
     mirrors = []
     if lay.fold is not None:

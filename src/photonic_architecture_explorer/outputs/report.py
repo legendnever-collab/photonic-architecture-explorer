@@ -156,6 +156,22 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
         h.append(_table(['항목', '면 수', '손실 [dB]', '근거'], rows, numeric=(1, 2)))
         h.append(f'<p class="meta">{escape(lb.get("meaning", ""))}</p>')
 
+    mt = c.get('mode_trace') or {}
+    if mt.get('stations'):  # P12: the mode at every station and the Korean explanation
+        rows = [[st['label'], f'{_n(st["mfd_ts_um"][0], 3)} × {_n(st["mfd_ts_um"][1], 3)}',
+                 '—' if st.get('distance_mm') is None else _n(st['distance_mm'], 3),
+                 '—' if not st.get('curvature_ts_per_m') else
+                 ('평면' if abs(st['curvature_ts_per_m'][0]) < 1e-3 else _n(1e3 / st['curvature_ts_per_m'][0], 3))]
+                for st in [*mt['stations'], mt['target']]]
+        h.append('<h3>Mode Profile 변화 (P12)</h3>')
+        h.append(_table(['위치', 'MFD t × s [µm]', '광경로 [mm]', '파면 곡률 반경 t [mm]'], rows, numeric=(2, 3)))
+        d = mt['decomposition']
+        h.append(_table(['축', '도착 MFD [µm]', 'Target MFD [µm]', '크기 η', '곡률 η', '축 η'],
+                        [[x['axis'], _n(x['arrival_mfd_um'], 3), _n(x['target_mfd_um'], 3), _n(x['size_factor']),
+                          _n(x['curvature_factor']), _n(x['eta'])] for x in d['axes']], numeric=(1, 2, 3, 4, 5)))
+        h.append('<ol>' + ''.join(f'<li>{escape(t)}</li>' for t in mt.get('summary_ko') or []) + '</ol>')
+        h.append(f'<p class="meta">{escape(mt.get("definition", ""))}</p>')
+
     a = c.get('alignment')
     pose = c.get('lens_pose')
     if a or pose:

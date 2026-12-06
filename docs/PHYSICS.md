@@ -374,6 +374,38 @@ Im(1/q̂_in(t)) = Im(1/q̂_req(t))(Beam 크기 일치)를 t에 대해 풀고 φ 
 끝면·흡수 포함)으로 고른다. 예: L1에서 Mode η만 보면 Silicon Lens 쌍(η 0.998, 무코팅 Fresnel 3.5 dB)이 뽑히지만, Total Coupling으로는
 인쇄 Lens 쌍(0.42 dB)이 뽑힌다. 기본값은 이전 결과와 같게 `mode`로 두었다.
 
+## 광선 검산의 유효범위, 반사면 하나의 Physical Optics, Mode Profile 변화 (P12)
+
+**광선(Debye) 검산의 유효범위.** `nonparaxial.check`는 Port Mode의 각스펙트럼 성분 하나를 Port 점에서 나가는 광선 하나로 바꾼다.
+이 사상은 곡면 소자가 Waist에서 멀 때(원거리, a ≫ z_R)만 맞다. 근축 곡률로 설계한 곡면 반사면이 Waist 가까이 있으면
+점광원의 파면 곡률(1/a)과 Gaussian 파면 곡률(a/(a² + z_R²))이 달라 검산이 크게 **낮게** 나온다(SMF 45° Fold, 공기: a = z_R에서
+광선 0.009 대 Physical Optics 0.996; 표는 [VALIDATION](VALIDATION.md)의 P12). 평면 반사면은 두 방법이 같다.
+그래서 P12부터 검산 전에 거리를 본다: Source Waist에서 첫 곡면 **반사면**까지, 마지막 곡면 반사면에서 Target Waist까지의 경로 길이를
+각 주축의 z_R로 나눈 값의 최솟값이 10(`DEBYE_MIN_RAYLEIGH`, 기존 `direct.FAR_ZONE`과 같은 값)보다 작으면 검산을 돌리지 않고
+`Outside domain`으로 표시한다. 이때 Mode η는 근축 값을 쓰고, 근축 오차를 보정하는 곡면 보정(P3)도 하지 않는다(보정 목표가 틀린 검산이므로).
+Lens는 이 시험에 넣지 않는다. Lens는 Port 점에서 나온 광선으로 설계되므로 광선 검산과 같은 모델이고, Field 비교(P7a)에서
+6 z_R 1.0000 대 0.99998, 2 z_R 1.000 대 0.980으로 오차가 작고 방향이 반대(약간 높게)다. 근접 Lens는 원래 Field 검산(P7a)을 쓴다.
+첫(마지막) 곡면 소자가 Lens인 쪽은 Lens가 Waist를 다시 만들므로 그쪽은 시험하지 않는다. Lens Family(Lens + 반사면)는 P4 규칙(광선 검산 η ≥ 0.95로 채택,
+곡면 보정 포함)을 그대로 두고, Lens 없는 쪽 반사면이 10 z_R 안이면 `debye_domain` 경고만 붙인다(S3 등: 그 쪽 광선 검산은 보통 낮게 나오므로 채택은 보수적이지만,
+보정 곡면은 그 검산에 맞춘 것이다).
+
+**반사면 하나의 Physical Optics(P12).** 범위 밖인 단일 반사면 후보는 독립 계산으로 η를 낸다(`physical_optics.check_single`).
+근축 Gaussian Port Mode를 **실제 반사면 곡면 위**(이차곡면 + 고차항)에서 표본화하고, Scalar Kirchhoff 적분
+E(P) ∝ ∫ E_inc(S) e^{−ik|P−S|}/|P−S| dS로 Target 면의 창(반 폭 = 4 × max(도착 Beam 반경, Target Mode 반경), 도착 Beam은 반사면의 Coddington 굴절력으로
+구한 근축 값)까지 보낸 뒤 Target Mode와 Overlap을 구한다. 정규화는 도착 Field 자신의 전력이다(창 밖 손실은 창 크기로 작게 둔다).
+반사면 표본 수는 Target 창 끝까지의 위상 기울기 k·창/거리에서 파장당 3점, 격자 n과 1.5n의 η 차이가 10⁻³ 이하면 Computed.
+한 축 401점을 넘으면 Uncomputed(두 반사면 이상은 반사면 사이 표본이 너무 많아 하지 않는다). 편광·Fresnel 계수·경사 인자는 넣지 않는다
+(손실 예산이 따로 다룬다). 결과는 `nonparaxial_check`에 `method = physical optics …`로, 광선 검산 판정은 `ray_check`로 남긴다.
+
+**Mode Profile 변화(P12).** 후보마다 주광선을 따라 근축 Beam(각 주축의 1/e² 반경 w와 파면 곡률 1/R)을 기록하고
+(`scene.beam.samples`의 `curvature_ts_per_m`), 소자를 만날 때마다 직전·직후 값을 뽑는다(`modeview.trace`): Source Port Mode → 반사면·Lens 면·
+매질 경계 직전/직후 → Target 직전 도착 Beam → Target Port Mode. 반사면 하나 Family는 P12부터 반사면 뒤 Beam을 Target Mode의 역전파가 아니라
+반사면 굴절력(t: 2κ/cosθ, s: 2κ·cosθ)을 지난 **정방향** Beam으로 그린다. 도착 Beam과 Target Mode의 축별 Overlap은
+η_axis = 2/√((w₁/w₂ + w₂/w₁)² + (k w₁ w₂ Δ(1/R)/2)²)이고, 크기 인자 η_size = 2/(w₁/w₂ + w₂/w₁), 곡률 인자 η_curv = η_axis/η_size로
+나눈다(k는 **도착 매질**의 k₀n). 두 축 곱은 분리 가능한 Gaussian 추정이며, 축 회전이 없으면 엔진 근축 η와 같다(L3·L4에서 차 < 10⁻³).
+최종 Mode η는 검산값(광선·Field·Physical Optics)이고, 차이는 근축 모델이 보지 못하는 수차·근접장 효과로 설명한다.
+화면·보고서에는 이 값들과 한국어 설명(`summary_ko`)을 함께 보인다.
+
 ## Mode Overlap
 
 η_mode=|∫E_target* E_incident dA|² / (∫|E_target|² dA ∫|E_incident|² dA).
@@ -391,7 +423,7 @@ Guard는 보수적인 Screening 규칙이며 수차·Overlap 오차의 엄밀한
 | 항목 | 상태 | 모델 |
 |---|---|---|
 | 후보 생성 | Computed | Scalar Paraxial Gaussian(동일평면 분리형, 비동일평면 2×2 q-tensor), 균질 Glass 한 덩어리 |
-| 비근축 η | Computed | 각스펙트럼 + 기하광학 반사·굴절(Debye), 근접 Lens는 QDHT 근접장(회전 대칭, 동축 + Fold 반사면 1개) |
+| 비근축 η | Computed | 각스펙트럼 + 기하광학 반사·굴절(Debye), 근접 Lens는 QDHT 근접장(회전 대칭, 동축 + Fold 반사면 1개). Waist에서 10 z_R 안의 곡면 반사면은 `Outside domain`(근축 η 사용), 반사면 하나는 Physical Optics(Kirchhoff) (P12) |
 | Fresnel·반사면·끝면·흡수·편광 | Computed | 주광선 따라 Fresnel(무코팅·AR 가정 0.25 %), 금속 반사(J&C·Rakić 표), TIR, P-matrix 편광, 사용자 흡수 dB/mm (P9) |
 | 위치 오차·수율 | Computed | 근축 중심 추적 + 닫힌 식 Gaussian Overlap Monte Carlo (P8), 정렬 연구 (P4) |
 | Sampled Field·Grating | Computed | 최적 Overlap Gaussian 성분 + 손실 예산의 성분 항목 (P10) |
@@ -409,7 +441,7 @@ Guard는 보수적인 Screening 규칙이며 수차·Overlap 오차의 엄밀한
 
 - E. Hecht, *Optics*, 5th ed., Ch. 5 — 한 굴절면의 무수차 Conic(κ = −(n₂/n₁)²), Cartesian Oval.
 - Y. Xu et al., "3D-printed facet-attached microlenses for advanced photonic system assembly," Light: Adv. Manuf. 4, 3 (2023) — L1.
-- P.-I. Dietrich et al., "In situ 3D nanoprinting of free-form coupling elements for hybrid photonic integration," Nat. Photon. 12, 241 (2018) — L2.
+- P.-I. Dietrich et al., "In situ 3D nanoprinting of free-form coupling elements for hybrid photonic integration," Nat. Photon. 12, 241 (2018) — L2, L3·L4(TIR 반사면, P12).
 
 - J. A. Arnaud, H. Kogelnik, "Gaussian light beams with general astigmatism," Appl. Opt. 8, 1687 (1969) — 일반 비점수차 Beam.
 - B. Richards, E. Wolf, Proc. R. Soc. A 253, 358 (1959) — 각스펙트럼 + 기하광학(Debye) 결상 계산.

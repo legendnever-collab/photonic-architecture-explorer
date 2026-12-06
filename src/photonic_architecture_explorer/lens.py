@@ -405,12 +405,19 @@ def fit_system(ports, lenses, mirror_tuples, footprints, refit_lenses=False):
             fit_lenses()
             history.append({'step': f'lens asphere {round_ + 1}', 'eta': eta()})
         prefix, _, suffix = surfaces([()] * len(mirror_tuples))
-        result = freeform.correct(args, mirror_tuples, footprints, wavelength, prefix=prefix, suffix=suffix)
+        result = freeform.correct(args, mirror_tuples, footprints, wavelength, prefix=prefix, suffix=suffix,
+                                  domain_test=False)   # P12: lens families keep the P4 rule (accepted on the ray check)
         if result['check'].get('status') != 'Invalid':
             poly = result['poly']
         history.append({'step': f'reflector correction {round_ + 1}', 'eta': eta()})
     prefix, middle, suffix = surfaces(poly)
-    check = nonparaxial.check(*args[:8], [*prefix, *middle, *suffix], *args[8:])
+    check = nonparaxial.check(*args[:8], [*prefix, *middle, *suffix], *args[8:], domain_test=False)
+    domain = nonparaxial.debye_domain(args[0], args[2], args[4], args[6], [*prefix, *middle, *suffix])
+    if domain is not None and domain[0] < nonparaxial.DEBYE_MIN_RAYLEIGH:
+        # P12: a reflector a few Rayleigh ranges from a Port waist without a lens; the ray check is then usually low
+        # (docs/VALIDATION.md, P12), and the correction was fitted to it. Kept as in P4 and flagged.
+        check['debye_domain'] = {'rayleigh_distance': domain[0], 'near_waist': domain[1],
+                                 'note': 'reflector within 10 Rayleigh ranges of a waist: ray check outside its domain (P12)'}
     pose = pose_study(args, lenses, middle) if check['status'] != 'Invalid' else None
     return {'check': check, 'poly': poly, 'history': history, 'lens_checks': lens_checks, 'pose': pose,
             'mirror_elements': middle, 'args': args}

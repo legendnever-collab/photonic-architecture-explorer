@@ -435,6 +435,29 @@ def main():
         source_form = page.locator('[data-close-lens="source"] td').nth(1).inner_text() if status == 'Computed' else ''
         check(status == 'Computed' and 'Lens 없음' in source_form, f'L2 bare source Port: {status} {source_form}', failures)
         page.screenshot(path=str(out / 'p11_L2_facet_lens.png'))
+
+        load_scenario(page, 'L3-Mirror')   # P12: TIR mirror literature case, physical optics and the mode viewer
+        status = design(page, 300)
+        summary['L3-Mirror_status'] = status
+        card = page.locator('[data-card="mode-trace"]')
+        check(status == 'Computed' and card.count() == 1, f'L3 mode card: {status}', failures)
+        if card.count():
+            kinds = [card.locator('[data-station]').nth(i).get_attribute('data-station') for i in range(card.locator('[data-station]').count())]
+            check(kinds[:1] == ['source'] and kinds[-2:] == ['arrival', 'target'] and len(kinds) >= 5, f'L3 mode stations {kinds}', failures)
+            check(card.locator('canvas.mode-map').count() == len(kinds), 'L3 mode maps', failures)
+            check(card.locator('svg.mode-envelope polyline').count() == 2 and card.locator('svg.mode-cut').count() == 2,
+                  'L3 envelope and Target cuts', failures)
+            check(card.locator('tr[data-mode-axis]').count() == 2 and card.locator('ol.mode-summary li').count() >= 3,
+                  'L3 decomposition and Korean summary', failures)
+            check('Physical Optics' in card.inner_text(), 'L3 physical optics method shown', failures)
+            card.screenshot(path=str(out / 'p12_L3_mode_card.png'))
+            page.click('[data-action="mode-open"]')
+            check(page.locator('.mode-modal [data-station]').count() == len(kinds), 'L3 mode window', failures)
+            page.screenshot(path=str(out / 'p12_L3_mode_window.png'))
+            page.keyboard.press('Escape')
+            check(page.locator('.mode-modal').count() == 0, 'L3 mode window closes on Escape', failures)
+        detail = page.locator('[data-nonparaxial-detail]')
+        check(detail.count() >= 1 and 'Physical Optics' in detail.first.inner_text(), 'L3 physical optics detail line', failures)
         check(not errors, f'page errors: {errors}', failures)
         summary['page_errors'] = errors
 

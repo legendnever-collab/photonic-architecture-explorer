@@ -111,3 +111,22 @@ td.good { color: #1a7f37; font-weight: 600; }
 .subhead { margin: 10px 0 2px; font-weight: 600; font-size: 12px; color: #57606a; }
 .family.direct_free, .family.direct_lens_pair, .family.direct_anamorphic { background: #fff8c5; color: #7d4e00; }
 .family.single_reflector, .family.three_reflector { background: #fbefff; color: #8250df; }
+
+/* P12 mode profile window */
+.mode-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.mode-station { margin: 0; width: 112px; font-size: 11px; line-height: 1.3; }
+.mode-station canvas { width: 96px; height: 96px; border: 1px solid #d1d5db; display: block; background: #fff; }
+.mode-station.target canvas { border-color: #111827; }
+.mode-station.arrival canvas { border-color: #2563eb; }
+.mode-envelope { width: 100%; max-width: 640px; background: transparent; }
+.mode-cuts { display: flex; flex-wrap: wrap; gap: 8px; }
+.mode-cut { width: 270px; background: transparent; }
+.mode-summary { margin: 4px 0 4px 18px; padding: 0; font-size: 12px; }
+.mode-summary li { margin: 2px 0; }
+.mode-modal { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.45); z-index: 1000; overflow: auto; }
+.mode-modal-body { background: #fff; margin: 24px auto; max-width: 1200px; padding: 16px 20px; border-radius: 6px; }
+.mode-content.wide .mode-station { width: 150px; font-size: 12px; }
+.mode-content.wide .mode-station canvas { width: 128px; height: 128px; }
+.mode-content.wide .mode-envelope { max-width: 1100px; }
+.mode-content.wide .mode-cut { width: 520px; max-width: 100%; }
+.mode-content.wide .mode-summary { font-size: 13px; }

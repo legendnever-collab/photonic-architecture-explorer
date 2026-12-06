@@ -105,6 +105,10 @@ class IntegrationTest(unittest.TestCase):
             engine = to_engine_problem(doc)['engine']
             for c, raw in zip(result['candidates'], result['engine_report']['candidates']):
                 again = nonparaxial.check_candidate(raw, engine)
+                if again['status'] == 'Outside domain':   # P12: a reflector near a waist: no ray check, paraxial η stands
+                    self.assertEqual(c['nonparaxial_check']['status'], 'Outside domain')
+                    self.assertIsNone(c['metrics']['nonparaxial_overlap'])
+                    continue
                 self.assertAlmostEqual(again['normalized_mode_overlap'], c['metrics']['nonparaxial_overlap'], places=12)
 
     def test_beyond_guard_ports_get_a_study_and_only_lens_family_candidates(self):

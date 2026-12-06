@@ -4,6 +4,7 @@ import type { AlignmentStats, ArrayReview, ArrayTolerance, Candidate, ChannelBud
 
 type LensReview = NonNullable<Result['lens_review']>;
 import { STATUS_LABEL, el, fmt, nextStep, reasonLabel, familyLabel } from './util';
+import { modeCard } from './modeview';
 
 const TITLES: Record<string, string> = {
   '비근축 η': '이차곡면 처방을 근축 근사 없이(각스펙트럼 + 실제 곡면 광선) 계산한 Scalar Overlap',
@@ -51,6 +52,7 @@ export class ResultsPanel {
     if (chosen?.family === 'direct_free') this.root.append(el('section', { class: 'card', 'data-detail': chosen.id }, el('h3', {}, `${chosen.id} 상세`),
       el('div', { class: 'muted' }, `두 Port가 한 축 위에 있어 소자 없이 ${fmt(chosen.metrics.total_path_mm, 3)} mm를 자유 전파합니다. `
         + `Overlap η ${fmt(chosen.metrics.normalized_mode_overlap, 4)}(정확한 Gaussian, 축 회전 포함). 거리가 짧을수록 η가 1에 가깝고, 길면 직결 Lens 쌍을 봅니다.`)));
+    if (chosen?.scene) this.root.append(modeCard(chosen));   // P12: mode stations and the Korean explanation
     if (chosen?.loss_budget) this.root.append(this.lossCard(chosen, chosen.loss_budget));
     if (chosen?.alignment) this.root.append(this.alignmentCard(chosen));
     if (current.array) this.root.append(this.arrayCard(current.array));
@@ -99,7 +101,7 @@ export class ResultsPanel {
       el('td', {}, fmt(x.a_mm, 3)), el('td', {}, fmt(x.c_mm, 3)), el('td', {}, fmt(x.total_path_mm, 3)),
       el('td', {}, fmt(x.max_3w_footprint_curvature, 3)), el('td', {}, x.incidence_deg.map((v) => fmt(v, 1)).join(' / ')),
       el('td', {}, fmt(x.paraxial_overlap, 4)), el('td', { class: 'warn' }, fmt(x.nonparaxial_overlap, 4)),
-      el('td', {}, x.nonparaxial_status === 'Computed' ? '예' : '격자 변화 > 1e-4')));
+      el('td', {}, x.nonparaxial_status === 'Computed' ? '예' : x.nonparaxial_status === 'Outside domain' ? '검산 범위 밖(허리 근처)' : '격자 변화 > 1e-4')));
     return el('section', { class: 'card', 'data-card': 'nonparaxial-study' }, el('h3', {}, 'Guard 밖 비근축 검산 (후보 아님)'),
       el('table', { class: 'grid-table' }, el('thead', {}, head), el('tbody', {}, ...rows)),
       el('div', { class: 'muted' }, 'Frozen Guard를 끈 근축 Exact 설계를 비근축 Scalar로 다시 계산했습니다. Aperture는 1e-6 Power 꼬리 반경(2.63 w)입니다. '
@@ -438,7 +440,9 @@ export class ResultsPanel {
         el('td', {}, c.role_labels.join(' · ')),
         el('td', {}, fmt(c.metrics.total_path_mm, 3)), el('td', {}, fmt(c.metrics.normalized_mode_overlap, 4)),
         el('td', { 'data-nonparaxial': String(c.metrics.nonparaxial_overlap ?? ''),
-          class: (c.metrics.nonparaxial_overlap ?? 1) < 0.95 ? 'warn' : '' }, fmt(c.metrics.nonparaxial_overlap ?? null, 4)),
+          class: (c.metrics.nonparaxial_overlap ?? 1) < 0.95 ? 'warn' : '',
+          title: c.nonparaxial_check?.status === 'Outside domain' ? '광선 검산 범위 밖(Waist 근처 곡면 반사면): 근축 η 사용' : '' },
+          c.nonparaxial_check?.status === 'Outside domain' ? '범위 밖' : fmt(c.metrics.nonparaxial_overlap ?? null, 4)),
         el('td', { 'data-corrected': String(c.metrics.corrected_nonparaxial_overlap ?? ''),
           class: c.freeform?.constraint ? 'warn' : 'good', title: c.freeform?.constraint ?? '' },
           c.freeform?.status === 'Computed' ? fmt(c.metrics.corrected_nonparaxial_overlap ?? null, 4) + (c.freeform.constraint ? ' ⚠' : '')
@@ -476,9 +480,18 @@ export class ResultsPanel {
       el('table', { class: 'grid-table' }, el('thead', {}, head), el('tbody', {}, ...rows)), chips,
       ...(c.nonparaxial_check?.status ? [el('div', { class: 'muted', 'data-nonparaxial-detail': c.nonparaxial_check.status },
         c.nonparaxial_check.status === 'Uncomputed' ? '비근축 검산: 계산 안 됨'
+          : c.nonparaxial_check.status === 'Outside domain'
+            ? `비근축 검산 범위 밖: 곡면 반사면이 Waist에서 ${fmt(c.nonparaxial_check.rayleigh_distance ?? null, 1)} z_R(< 10) 거리라 광선(Debye) 검산은 크게 낮게 나옵니다. `
+              + `근축 η ${fmt(c.metrics.normalized_mode_overlap, 4)}를 쓰고 곡면 보정은 하지 않습니다(P12).`
+          : (c.nonparaxial_check.method ?? '').startsWith('physical optics')
+            ? `Physical Optics 검산 η ${fmt(c.nonparaxial_check.normalized_mode_overlap ?? null, 4)} (근축 η ${fmt(c.metrics.normalized_mode_overlap, 4)}) · `
+              + `격자 ${c.nonparaxial_check.grid ?? '—'}² · 격자 변화 ${(c.nonparaxial_check.grid_change ?? 0).toExponential(1)} · `
+              + `반사면이 Waist 가까이 있어(광선 검산 범위 밖) 실제 곡면 위 Port Mode를 Kirchhoff 적분으로 Target 면까지 보냈습니다. 편광·Fresnel 계수 제외`
           : `비근축 Scalar 검산 η ${fmt(c.nonparaxial_check.normalized_mode_overlap ?? null, 4)} (근축 η ${fmt(c.metrics.normalized_mode_overlap, 4)}) · `
             + `격자 변화 ${(c.nonparaxial_check.grid_change ?? 0).toExponential(1)} · Aperture 밖 Power ${(c.nonparaxial_check.clipped_power_fraction ?? 0).toExponential(1)} · `
-            + '각스펙트럼 + 실제 곡면 광선, 모서리 회절·편광·Fresnel 계수 제외')] : []),
+            + '각스펙트럼 + 실제 곡면 광선, 모서리 회절·편광·Fresnel 계수 제외'
+            + (c.nonparaxial_check.debye_domain ? ` · ⚠ 반사면이 ${c.nonparaxial_check.debye_domain.near_waist} Waist에서 `
+              + `${fmt(c.nonparaxial_check.debye_domain.rayleigh_distance, 1)} z_R: 광선 검산 범위 밖이라 보통 낮게 나옵니다(Lens Family는 P4 규칙 유지, P12)` : ''))] : []),
       ...(c.freeform?.reflectors ? [this.freeform(c)] : []),
       ...(tensor && c.ray_transfer_check ? [el('div', { class: 'muted', 'data-model': 'qtensor' },
         `q-tensor 모델(평면 밖 경로): 반사면 곡률 축은 각 반사면의 주곡률 방향입니다(3D에서 확인). Ray-transfer 검산 상대차 `
