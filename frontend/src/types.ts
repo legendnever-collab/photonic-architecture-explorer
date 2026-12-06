@@ -54,7 +54,18 @@ export interface SubstrateSpec { normal?: Vec3; top_mm: number; thickness_mm: nu
 /** P7a close-lens limits. */
 export interface LensDesignSpec { max_diameter_um?: number | null; max_thickness_um?: number | null; aperture_margin?: number;
   fill?: number; forms?: ('singlet' | 'surface' | 'bonded' | 'grin' | 'none')[]; fabrication?: 'all' | string[];
-  material_index?: number | null; material_label?: string; material_source?: string }
+  material_index?: number | null; material_label?: string; material_source?: string;
+  shape_tolerances?: Partial<Record<ShapeToleranceKey, number>> }
+export type ShapeToleranceKey = 'radius_pct' | 'conic' | 'vertex_um' | 'form_pv_um' | 'shrinkage_pct' | 'samples';
+/** P12: lens shape tolerances of the selected close-lens pair (field check on perturbed shapes). */
+export interface LensShapeTerm { term: string; term_ko: string; lens: 'source' | 'target'; surface: string | null; unit: string;
+  tolerance: number; loss_db_at_tolerance: number; loss_db_minus_plus: [number, number]; one_db_tolerance: number | null;
+  one_db_beyond_limit: boolean; one_db_check_db: number | null;
+  one_db_converged?: boolean; one_db_limit?: 'geometry' | null }
+export interface LensShape { status: string; reason?: string; nominal_eta?: number; terms?: LensShapeTerm[]; dominant?: LensShapeTerm;
+  tolerances?: Record<string, { value: number; provenance: string; source: string }>;
+  monte_carlo?: { samples: number; failed: number; median_db: number; p90_db: number; p99_db: number; max_db: number; yield_1db: number; yield_0p5db: number };
+  method?: string; omits?: string }
 
 /** P7b manufacturing-profile comparison. */
 export interface FabricationSide { status: string; eta: number | null; form?: string; diameter_um?: number; partner?: string;
@@ -89,7 +100,9 @@ export interface LossOptions {
   mirror?: 'gold' | 'silver' | 'aluminum' | 'ideal' | 'tir'; ar_reflectance?: number;
   port_facets?: 'fibre' | 'none' | { source?: number | null; target?: number | null };
   absorption_db_per_mm?: Partial<Record<'lens' | 'block' | 'ambient' | 'relay', number>>;
+  port_internal?: Partial<Record<'source' | 'target', PortInternalLoss>>;   // P12: Edge coupler / taper (entered)
 }
+export interface PortInternalLoss { db?: number; db_s?: number; db_t?: number; label?: string; source?: string }
 export interface LossItem { item: string; db: number; count: number | null; detail: string }
 export interface LossBudget {
   status: string; reason?: string; eta_mode?: number; items?: LossItem[];
@@ -276,6 +289,7 @@ export interface Candidate {
   close_lens?: CloseLensInfo;
   wave_check?: WaveCheck;
   mode_trace?: import('./modeview').ModeTrace;   // P12
+  lens_shape?: LensShape;                         // P12
   review?: boolean;          // P4 Lens Family candidate not accepted (shown in the Lens card only)
   accepted?: boolean;        // P4 Lens Family candidate accepted as Computed (non-paraxial η, constraints)
   review_status?: string;

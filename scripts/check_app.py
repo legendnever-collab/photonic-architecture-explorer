@@ -434,6 +434,13 @@ def main():
         summary['L2-Facet_status'] = status
         source_form = page.locator('[data-close-lens="source"] td').nth(1).inner_text() if status == 'Computed' else ''
         check(status == 'Computed' and 'Lens 없음' in source_form, f'L2 bare source Port: {status} {source_form}', failures)
+        shape = page.locator('[data-card="lens-shape"]')   # P12: lens shape tolerances on the field check
+        check(shape.count() == 1 and shape.locator('tr[data-shape-term]').count() >= 3 and shape.locator('[data-shape-mc]').count() == 1,
+              'L2 lens shape card', failures)
+        if shape.count():
+            shape.screenshot(path=str(out / 'p12_L2_lens_shape.png'))
+        check(page.locator('input[data-key="lens_design.shape_tolerances.radius_pct"]').count() == 1, 'L2 shape tolerance inputs', failures)
+        check(page.locator('input[data-key="losses.port_internal.target"]').count() == 1, 'Port internal loss input', failures)
         page.screenshot(path=str(out / 'p11_L2_facet_lens.png'))
 
         load_scenario(page, 'L3-Mirror')   # P12: TIR mirror literature case, physical optics and the mode viewer

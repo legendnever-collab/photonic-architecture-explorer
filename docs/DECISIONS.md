@@ -10,7 +10,9 @@
 - **발견·수정**: 근축 곡률 반사면이 Waist에서 몇 z_R 안이면 광선(Debye) 검산이 크게 낮다(a = z_R: 0.009 대 Physical Optics 0.996). 곡면 반사면이 10 z_R 안이면 `Outside domain`, 근축 η 사용·곡면 보정 안 함.
   Lens는 제외(광선 설계·P7a Field 비교로 오차 작음), Lens Family는 P4 채택 규칙 유지 + 경고. 반사면 하나는 독립 Scalar Kirchhoff(Physical Optics)로 η. 영향: S2b-1550-glass-deep·S4-glass·T3·T4 값(선택 후보 동일).
 - **기술 선택**: 반사면 하나 Family의 반사면 뒤 Beam을 정방향으로 그림(이전: Target Mode 역전파). 분해의 k는 도착 매질 기준. 계산 시간: Lens 설계 작업·반사면 3개 탐색 행·Near-match 시도 묶음을 Pool 작업으로(해시로 결과 동일 확인).
-- **한계**: 두 반사면 이상 범위 밖 후보는 근축 η라 낙관적일 수 있음(Physical Optics 없음). 문헌 비교는 반사면 위치·높이 가정. 형상 오차·거칠기·VCSEL 비 Gaussian 성분은 모델 밖.
+- **Edge coupler·Lens 공차**: Port 내부 손실은 계산하지 않고 입력값(`losses.port_internal`, 출처 포함)으로 Total·PDL에. 근접 Lens 선택 후보는 곡률·Conic·r⁴ 형상(PV 0.3 µm, Gao 2025)·두께·수축을 바꿔 Field 검산을 다시 돌려
+  항목별 ±1 dB 허용치(Bracket Secant, 형상이 깨지면 그 한계 표시)와 Monte Carlo(100회). 예제의 가장 민감한 항목은 3D 프린트 접합 Lens의 몸체 길이(±4.5~5.3 µm에서 1 dB).
+- **한계**: 두 반사면 이상 범위 밖 후보는 근축 η라 낙관적일 수 있음(Physical Optics 없음). 문헌 비교는 반사면 위치·높이 가정. 반사면·P4 Lens의 형상 공차, 비회전 형상 오차, 거칠기·VCSEL 비 Gaussian 성분은 모델 밖.
 
 ## 2026-12-02 · P11 검증·마무리 (`phase/p11-validation`)
 

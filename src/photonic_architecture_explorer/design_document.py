@@ -107,7 +107,9 @@ def validate_document(document):
     return issues
 
 
-LOSS_KEYS = {'lens_coating', 'block_coating', 'mirror', 'ar_reflectance', 'port_facets', 'absorption_db_per_mm'}
+LOSS_KEYS = {'lens_coating', 'block_coating', 'mirror', 'ar_reflectance', 'port_facets', 'absorption_db_per_mm',
+             'port_internal'}
+PORT_INTERNAL_KEYS = {'db', 'db_s', 'db_t', 'label', 'source'}
 
 
 def validate_losses(losses):
@@ -133,6 +135,25 @@ def validate_losses(losses):
         if not isinstance(facets, dict) or set(facets) - {'source', 'target'} or not all(
                 v is None or (_finite(v) and 1.0 <= v <= 4.5) for v in facets.values()):
             issues.append({'path': 'losses.port_facets', 'message': "'fibre', 'none' 또는 {source, target: 굴절률 1~4.5}"})
+    internal = losses.get('port_internal')   # P12: Edge coupler / taper transition inside a Port (literature, measured)
+    if internal is not None:
+        if not isinstance(internal, dict) or set(internal) - {'source', 'target'}:
+            issues.append({'path': 'losses.port_internal', 'message': '{source, target: {db | db_s·db_t, label, source}}'})
+        else:
+            for name, rec in internal.items():
+                path = f'losses.port_internal.{name}'
+                if not isinstance(rec, dict) or set(rec) - PORT_INTERNAL_KEYS:
+                    issues.append({'path': path, 'message': f'{", ".join(sorted(PORT_INTERNAL_KEYS))} 중 항목의 object'})
+                    continue
+                values = [k for k in ('db', 'db_s', 'db_t') if k in rec]
+                if not values or ('db' in rec and len(values) > 1) or (('db_s' in rec) != ('db_t' in rec) and 'db' not in rec):
+                    issues.append({'path': path, 'message': 'db 하나, 또는 db_s와 db_t 둘(편광별)이 필요합니다'})
+                for k in values:
+                    if not _finite(rec[k]) or not 0 <= rec[k] <= 30:
+                        issues.append({'path': f'{path}.{k}', 'message': '0 이상 30 이하(dB)'})
+                for k in ('label', 'source'):
+                    if k in rec and not isinstance(rec[k], str):
+                        issues.append({'path': f'{path}.{k}', 'message': '문자열이 필요합니다'})
     absorption = losses.get('absorption_db_per_mm')
     if absorption is not None:
         if not isinstance(absorption, dict) or set(absorption) - {'lens', 'block', 'ambient', 'relay'} or not all(
@@ -142,7 +163,9 @@ def validate_losses(losses):
 
 
 LENS_DESIGN_KEYS = {'max_diameter_um', 'max_thickness_um', 'aperture_margin', 'fill', 'forms', 'fabrication',
-                    'material_index', 'material_label', 'material_source'}
+                    'material_index', 'material_label', 'material_source', 'shape_tolerances'}
+SHAPE_TOLERANCE_LIMITS = {'radius_pct': (0, 20), 'conic': (0, 2), 'vertex_um': (0, 50), 'form_pv_um': (0, 10),
+                          'shrinkage_pct': (0, 20), 'samples': (10, 2000)}
 LENS_FORMS = ('singlet', 'surface', 'bonded', 'grin', 'none')
 
 
@@ -171,6 +194,16 @@ def validate_lens_design(spec):
         from .fabrication import PROFILES
         if not (fab == 'all' or (isinstance(fab, list) and fab and not set(fab) - set(PROFILES))):
             issues.append({'path': 'lens_design.fabrication', 'message': f'"all" 또는 {", ".join(PROFILES)} 목록이 필요합니다'})
+    shape = spec.get('shape_tolerances')   # P12: ± lens shape tolerances (lens_shape.DEFAULTS when omitted)
+    if shape is not None:
+        if not isinstance(shape, dict) or set(shape) - set(SHAPE_TOLERANCE_LIMITS):
+            issues.append({'path': 'lens_design.shape_tolerances',
+                           'message': f'{", ".join(SHAPE_TOLERANCE_LIMITS)} 중 항목의 object'})
+        else:
+            for key, value in shape.items():
+                lo, hi = SHAPE_TOLERANCE_LIMITS[key]
+                if not _finite(value) or not lo <= value <= hi:
+                    issues.append({'path': f'lens_design.shape_tolerances.{key}', 'message': f'{lo} 이상 {hi} 이하'})
     forms = spec.get('forms')
     if forms is not None and (not isinstance(forms, list) or not forms or set(forms) - set(LENS_FORMS)):
         issues.append({'path': 'lens_design.forms', 'message': f'{", ".join(LENS_FORMS)} 중 하나 이상의 목록이 필요합니다'})

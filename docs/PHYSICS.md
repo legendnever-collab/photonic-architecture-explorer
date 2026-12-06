@@ -406,6 +406,30 @@ E(P) ∝ ∫ E_inc(S) e^{−ik|P−S|}/|P−S| dS로 Target 면의 창(반 폭 =
 최종 Mode η는 검산값(광선·Field·Physical Optics)이고, 차이는 근축 모델이 보지 못하는 수차·근접장 효과로 설명한다.
 화면·보고서에는 이 값들과 한국어 설명(`summary_ko`)을 함께 보인다.
 
+## Port 내부 손실(Edge coupler·Taper)과 Lens 형상 공차 (P12)
+
+**Port 내부 손실(입력값).** 엔진은 Port Mode를 끝면에서 주어진 Mode(Gaussian 또는 Sampled Field)로 둔다. 그래서 SSC·Inverse taper 안에서
+도파로 Mode가 끝면 Mode로 바뀌는 전이 손실은 계산하지 않는다(Taper 구조·Mode Solver가 필요). P11 문헌 비교에서 실측과의 차이 대부분(L1 ≈ 1.0 dB)이 이 항목이었다.
+P12는 이 손실을 Port별 **입력값**으로 손실 예산에 넣는다: `losses.port_internal.{source|target} = {db}` 또는 편광별 `{db_s, db_t}`(Port의 s·t 축 방향 E),
+출처 문자열 `source`. Total Coupling과 PDL에 곱해지고, 손실 분해표에 "Port 내부(입력값)"으로 출처와 함께 표시된다. 값 자체는 엔진이 검증하지 않는다.
+
+**Lens 형상 공차.** 근접 Lens Family(P7a)의 선택 후보에 대해, Lens 형상을 바꿔 **같은 근접장 Field 검산**(QDHT 각스펙트럼 + 면 Slab 광선, 같은 창)을
+다시 돌린다(한 번에 0.01~0.1 s). 손실은 같은 표본화의 기준 η 대비 dB다. 항목(Lens마다, ± 균일, 서로 독립):
+
+| 항목 | 바꾸는 것 | 기본 공차 | 출처 |
+|---|---|---|---|
+| 곡률 반경 | 곡면마다 c → c(1 + δ) | ±1 % | 가정 |
+| Conic | κ → κ + Δκ | ±0.05 | 가정 |
+| 형상 오차 | 곡면마다 Δz = e·(r/R)⁴ (R = 유효 반경) | ±0.3 µm | 문헌 PV 0.22~0.38 µm(Gao 2025, 성형 비구면 MLA)을 모든 방식에 적용, r⁴ 모양은 가정 |
+| 두께·높이 | 독립 Lens 중심 두께(Port에서 먼 면 이동), 접합 Lens 몸체 길이, GRIN 길이 | ±1 µm | 가정 |
+| GRIN 기울기 | g → g(1 + δ) | 곡률 공차와 같은 % | 가정 |
+| 등방 수축 | Lens 몸체를 바닥 기준으로 (1 − s)배(z·r 축소, c·비구면 계수 재조정) | 0(보정됨) | 설정 |
+
+기판 면 Lens(`surface`)는 테두리가 면에 있으므로 높이 항목이 없다(곡률 오차에 포함). 결과는 세 가지다.
+① 항목 하나씩 공차 끝(±)의 손실. ② 항목 하나씩 ±1 dB 허용치: 공차 끝과 loss ∝ x² 추정에서 시작해 log-log Secant로 Field 검산 손실이 1 ± 0.05 dB가 되는 값을
+찾는다(최대 6회; 50 × 공차를 넘으면 "> 50×"). ③ 모든 항목을 동시에 뽑은 Monte Carlo(기본 100회, 고정 Seed): 손실 중앙값·p90·p99·최대, 1 dB·0.5 dB 이내 비율.
+선택 후보 하나만 계산한다(2 vCPU에서 0.3~9 s). Lens 위치 오차는 P8 배열 Monte Carlo가, 비회전 형상 오차(비점·Coma)·거칠기·재료 굴절률 오차는 다루지 않는다.
+
 ## Mode Overlap
 
 η_mode=|∫E_target* E_incident dA|² / (∫|E_target|² dA ∫|E_incident|² dA).
@@ -429,8 +453,9 @@ Guard는 보수적인 Screening 규칙이며 수차·Overlap 오차의 엄밀한
 | Sampled Field·Grating | Computed | 최적 Overlap Gaussian 성분 + 손실 예산의 성분 항목 (P10) |
 | 3D 형상 | Computed | glTF·STL·Faceted STEP(곡면은 삼각형 면, 제작 데이터 아님) |
 | Vector 근접장·Aperture 모서리 회절 | Uncomputed | 근접장은 Scalar, Aperture 밖은 잘림으로만 처리 |
-| 다층 코팅·거칠기·산란·제작 형상 오차 | Uncomputed | AR은 단일 반사율 가정 |
-| Edge coupler·Taper 내부 손실 | Uncomputed | Port Mode는 끝면에서 주어진 Gaussian(또는 Sampled Field) |
+| 다층 코팅·거칠기·산란 | Uncomputed | AR은 단일 반사율 가정 |
+| 제작 형상 오차 | 부분 (P12) | 근접 Lens의 곡률·Conic·r⁴ 형상·두께·수축 공차(Field 검산). 반사면·P4 Lens Family의 형상 오차, 비회전 오차는 없음 |
+| Edge coupler·Taper 내부 손실 | 입력값 (P12) | Port Mode는 끝면에서 주어진 Gaussian(또는 Sampled Field). 내부 전이는 계산하지 않고 문헌·측정값을 `losses.port_internal`로 넣는다 |
 | 기계 간섭 전체(Package Clearance) | 부분 | 반사면 Patch 교차·Lens 몸체·Cavity·FAU 몸체 상자만 |
 | 특허성·FTO | 판단하지 않음 | — |
 

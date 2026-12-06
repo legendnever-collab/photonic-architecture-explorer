@@ -166,6 +166,8 @@ Ferrule이면 Fiber 지름을 1250 µm로, Chip 크기를 알면 직육면체로
 | Lens 재료 지정 (P11) | "Lens 재료 굴절률"(비우면 자동) | 근접 Lens 표의 재료 열 | 문헌·실제 Resist 굴절률로 설계할 때. JSON에서는 `material_label`·`material_source`로 이름·출처도 남긴다 |
 | 위치 오차 (P8) | `array.position_errors`(JSON) | 정렬 공차, 채널 지도 | 채널·Lens·Target 위치 오차 Monte Carlo의 p90 손실과 오차별 기여 |
 | 손실·Total Coupling (P9) | 손실 설정: Lens·Glass 코팅(무코팅/AR), 반사면 재료, Port 끝면(Fiber 포함/제외, JSON에서는 Port별 굴절률), 흡수 | 손실·Total Coupling (P9), 후보 표 Total 열 | Mode η × Fresnel × 반사 × 끝면 × 흡수 = Total. 편광별 값과 PDL |
+| Port 내부 손실 (P12) | "Source/Target Port 내부 손실 [dB]"과 출처(JSON에서는 편광별 `db_s`·`db_t`도) | 손실 분해표의 "Port 내부(입력값)" | Edge coupler·Taper 전이처럼 엔진이 계산하지 않는 손실을 문헌·측정값으로 더한다 |
+| Lens 형상 공차 (P12) | "Lens 형상 공차": 곡률 %, Conic, 두께·높이 µm, 형상 오차 PV µm, 등방 수축 % | Lens 형상 공차 카드, 보고서 | 선택한 근접 Lens 후보의 Lens 형상을 바꿔 Field 검산을 다시 돌린 결과. 공차 끝 손실, 항목별 ±1 dB 허용치("≥"는 그 값까지 확인했거나 그 이상에서 Lens 형상이 깨진다는 뜻), 모든 항목 동시 Monte Carlo |
 | Family 순위 기준 (P11) | "Family 순위 기준": Mode η / Total Coupling | Family 비교의 선택 이유 | Total Coupling으로 고르면 무코팅 고굴절률 Lens(예: Silicon)처럼 Fresnel 손실이 큰 구조가 뒤로 간다 |
 | Sampled Field·Grating (P10) | Design Document JSON의 Port `field`(Sampled 복소 배열 또는 Grating 주기·n_eff·감쇠 길이)를 "열기"로 불러옴 | Port Field·Grating (P10), 손실의 Field 성분 항목 | Field는 최적 Overlap Gaussian으로 설계하고, Gaussian 성분(%)을 손실에 넣는다 |
 

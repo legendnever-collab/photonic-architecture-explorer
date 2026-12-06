@@ -54,6 +54,7 @@ export class ResultsPanel {
         + `Overlap η ${fmt(chosen.metrics.normalized_mode_overlap, 4)}(정확한 Gaussian, 축 회전 포함). 거리가 짧을수록 η가 1에 가깝고, 길면 직결 Lens 쌍을 봅니다.`)));
     if (chosen?.scene) this.root.append(modeCard(chosen));   // P12: mode stations and the Korean explanation
     if (chosen?.loss_budget) this.root.append(this.lossCard(chosen, chosen.loss_budget));
+    if (chosen?.lens_shape) this.root.append(this.shapeCard(chosen));   // P12
     if (chosen?.alignment) this.root.append(this.alignmentCard(chosen));
     if (current.array) this.root.append(this.arrayCard(current.array));
     if (current.fabrication) this.root.append(this.fabricationCard(current.fabrication));
@@ -281,7 +282,7 @@ export class ResultsPanel {
     }
     const label: Record<string, string> = { mode: 'Mode Overlap', port_facets: 'Port 끝면 Fresnel', fresnel_lens: 'Lens 면 Fresnel',
       fresnel_block: '기판·Glass 면 Fresnel', fresnel_relay: '매질 경계 Fresnel', fresnel_ambient: '매질 경계 Fresnel', fresnel_other: '기타 경계 Fresnel',
-      mirrors: '반사면', absorption: '흡수', field_content: 'Field 성분(P10)' };
+      mirrors: '반사면', absorption: '흡수', field_content: 'Field 성분(P10)', port_internal: 'Port 내부(Edge coupler·Taper, 입력값)' };
     const total = b.total_db!;
     const rows = b.items!.map((it) => el('tr', { 'data-loss-item': it.item }, el('td', {}, label[it.item] ?? it.item),
       el('td', {}, it.count == null ? '' : String(it.count)), el('td', {}, fmt(it.db, 3)), el('td', { class: 'muted' }, it.detail)));
@@ -520,6 +521,38 @@ export class ResultsPanel {
       el('details', {}, el('summary', {}, '제조 방식 프로파일·출처'),
         el('table', { class: 'grid-table' }, el('thead', {}, el('tr', {}, ...['방식', 'Lens 형태', '재료', '제약', '비고'].map((h) => el('th', {}, h)))),
           el('tbody', {}, ...limits))));
+  }
+
+  /** P12: lens shape tolerances of the selected close-lens pair, from the near-field check on perturbed shapes. */
+  private shapeCard(c: Candidate) {
+    const ls = c.lens_shape!;
+    const card = el('section', { class: 'card', 'data-card': 'lens-shape' }, el('h3', {}, `Lens 형상 공차 — ${c.id} (P12)`));
+    if (ls.status !== 'Computed') {
+      card.append(el('div', { class: 'muted' }, `계산 안 됨: ${ls.reason ?? ls.status}`));
+      return card;
+    }
+    const lensKo = { source: 'Source 쪽 Lens', target: 'Target 쪽 Lens' };
+    const head = el('tr', {}, ...['Lens', '면', '항목', '가정 공차 ±', '공차 끝 손실 [dB] (− / +)', '±1 dB 허용치'].map((h) => el('th', {}, h)));
+    const rows = ls.terms!.map((t) => el('tr', { 'data-shape-term': `${t.lens}.${t.term}`, class: t === ls.dominant || (ls.dominant && t.term === ls.dominant.term && t.lens === ls.dominant.lens && t.surface === ls.dominant.surface) ? 'warn' : '' },
+      el('td', {}, lensKo[t.lens]), el('td', {}, t.surface ?? '—'), el('td', {}, t.term_ko),
+      el('td', {}, `${fmt(t.tolerance, 3)} ${t.unit}`),
+      el('td', {}, `${fmt(t.loss_db_at_tolerance, 4)} (${t.loss_db_minus_plus.map((v) => fmt(v, 4)).join(' / ')})`),
+      el('td', { title: t.one_db_check_db != null ? `그 값에서 Field 검산 손실 ${fmt(t.one_db_check_db, 3)} dB` : '' },
+        t.one_db_tolerance == null ? (t.one_db_beyond_limit ? '> 50 × 가정 공차' : '—')
+          : t.one_db_limit === 'geometry' ? `≥ ${fmt(t.one_db_tolerance, 3)} ${t.unit} (그 이상은 Lens 형상이 깨짐, 손실 ${fmt(t.one_db_check_db, 2)} dB)`
+            : t.one_db_converged === false ? `≥ ${fmt(t.one_db_tolerance, 3)} ${t.unit} (손실 ${fmt(t.one_db_check_db, 2)} dB까지 확인)`
+              : `${fmt(t.one_db_tolerance, 3)} ${t.unit}`)));
+    const mc = ls.monte_carlo!;
+    const d = ls.dominant!;
+    card.append(el('table', { class: 'grid-table' }, el('thead', {}, head), el('tbody', {}, ...rows)),
+      el('div', { 'data-shape-mc': '' }, `모든 항목 동시(Monte Carlo ${mc.samples}회, ± 균일): 손실 중앙값 ${fmt(mc.median_db, 3)} dB · p90 ${fmt(mc.p90_db, 3)} dB · `
+        + `p99 ${fmt(mc.p99_db, 3)} dB · 최대 ${fmt(mc.max_db, 3)} dB · 1 dB 이내 ${fmt(100 * mc.yield_1db, 1)} % · 0.5 dB 이내 ${fmt(100 * mc.yield_0p5db, 1)} %`),
+      el('div', {}, `가장 민감한 항목: ${lensKo[d.lens]} ${d.surface ?? ''} ${d.term_ko} (공차 끝에서 ${fmt(d.loss_db_at_tolerance, 3)} dB). `
+        + `기준 η ${fmt(ls.nominal_eta ?? null, 4)}(같은 표본화)에 대한 손실입니다.`),
+      el('div', { class: 'muted' }, `공차 출처: 형상 오차 PV는 Glass molding 문헌 값(Gao 2025, 0.22–0.38 µm)을 모든 방식에 적용, 나머지는 가정입니다. `
+        + '왼쪽 "Lens 형상 공차"에서 바꿉니다. 각 공차는 근접장 Field 검산을 다시 돌려 구했고, ±1 dB 허용치는 그 검산에서 1 ± 0.05 dB가 되는 값입니다. '
+        + `빠진 것: Lens 위치 오차(배열 Monte Carlo, P8), 비회전 형상 오차(비점·Coma), 거칠기, 재료 굴절률 오차.`));
+    return card;
   }
 
   private closeLens(c: Candidate) {

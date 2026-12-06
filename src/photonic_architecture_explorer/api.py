@@ -626,6 +626,7 @@ def design(document):
                                           'screening_counts', 'closest_exact', 'elapsed_seconds', 'verification',
                                           'nonparaxial_screen')}
     loss_review(document, problem, candidates, port_fields)   # P9: Total Coupling per candidate
+    shape_review(document, candidates, selected_id)            # P12: lens shape tolerances of the chosen close-lens pair
     array_review = array_study(document, candidates, selected_id, ports)
     if array_review and array_review.get('status') == 'Computed':
         array_review['loss_budget'] = channel_budget(array_review, candidates)
@@ -742,6 +743,19 @@ def fabrication_review(extra):
     if not close or not close.get('fabrication'):
         return None
     return {'profiles': fabrication.table(), 'comparison': close['fabrication']}
+
+
+def shape_review(document, candidates, selected_id):
+    """P12: lens shape tolerances (field check on perturbed shapes) for the selected close-lens candidate."""
+    from . import lens_shape
+    chosen = next((c for c in candidates if c['id'] == selected_id), None)
+    if chosen is None or chosen.get('family') != 'close_lens' or not chosen.get('_pair') or not chosen.get('accepted'):
+        return
+    lay, a, b, trim = chosen['_pair']
+    try:
+        chosen['lens_shape'] = lens_shape.study(lay, a, b, trim, (document.get('lens_design') or {}).get('shape_tolerances'))
+    except (DomainError, ValueError, FloatingPointError) as exc:
+        chosen['lens_shape'] = {'status': 'Uncomputed', 'reason': str(exc)}
 
 
 def close_lens_array(spec, candidate):

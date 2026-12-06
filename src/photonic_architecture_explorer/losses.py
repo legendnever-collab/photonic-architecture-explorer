@@ -242,13 +242,29 @@ def budget(candidate, document, relay, block_index, eta_mode, port_fields=None):
         items.append({'item': 'field_content', 'db': rec['content_db'], 'count': 1,
                       'detail': f'{name} Port {"Grating" if rec["kind"] == "grating" else "Sampled Field"}의 Gaussian 성분 '
                                 f'{rec["content"] * 100:.2f} %'})
+    # P12: loss inside a Port (Edge coupler / taper transition, entered from literature or measurement). The engine
+    # treats the Port mode at the facet as given, so this transition is not computed. Per-axis values follow the
+    # Source input axis and the corresponding Target axis (no polarization rotation assumed for this item).
+    internal = {'s_axis': 1.0, 't_axis': 1.0}
+    for name, rec in (opts.get('port_internal') or {}).items():
+        db_s = rec.get('db_s', rec.get('db'))
+        db_t = rec.get('db_t', rec.get('db'))
+        internal['s_axis'] *= 10 ** (-db_s / 10)
+        internal['t_axis'] *= 10 ** (-db_t / 10)
+        what = rec.get('label') or ('Edge coupler·Taper 전이' if not is_fiber_port(document['ports'][name]) else 'Port 내부')
+        value = f'{db_s:.3g} dB' if db_s == db_t else f'E ∥ s {db_s:.3g} dB, E ∥ t {db_t:.3g} dB'
+        items.append({'item': 'port_internal', 'db': -10 * math.log10(0.5 * (10 ** (-db_s / 10) + 10 ** (-db_t / 10))),
+                      'count': 1, 'port': name,
+                      'detail': f'{name} Port {what} {value} (입력값, 출처: {rec.get("source") or "미기재"})'})
     # polarization: input E along the Source sagittal / tangential axis, through the whole path
     M = np.stack([P @ s0, P @ t0], axis=1)                  # 3 × 2 (columns: output for unit s, t input)
     H = M.conj().T @ M
     T_s, T_t = float(H[0, 0].real), float(H[1, 1].real)
-    eig = np.linalg.eigvalsh(H)
-    t_avg = 0.5 * (T_s + T_t)
+    D = np.diag([math.sqrt(internal['s_axis']), math.sqrt(internal['t_axis'])])   # per-axis Port-internal loss
+    eig = np.linalg.eigvalsh(D @ H @ D)
     pdl = 10 * math.log10(eig[-1] / eig[0]) if eig[0] > 0 else None
+    T_s, T_t = T_s * internal['s_axis'], T_t * internal['t_axis']
+    t_avg = 0.5 * (T_s + T_t)
     total = {'s_axis': eta_mode * T_s * content, 't_axis': eta_mode * T_t * content, 'average': eta_mode * t_avg * content}
     # output polarization against the Target Port axes (s input): fraction of power that stays along the Target's
     # corresponding axis — a non-planar fold rotates the polarization
@@ -265,8 +281,10 @@ def budget(candidate, document, relay, block_index, eta_mode, port_fields=None):
             'transmission': {'s_axis': T_s, 't_axis': T_t, 'average': t_avg},
             'total_coupling': total, 'total_db': {k: _db(v) for k, v in total.items()},
             'pdl_db': pdl, 'polarization_kept': {'s_axis': float(keep), 't_axis': float(keep_t)},
-            'options': {k: opts[k] for k in ('lens_coating', 'block_coating', 'mirror', 'ar_reflectance', 'port_facets')},
+            'options': {**{k: opts[k] for k in ('lens_coating', 'block_coating', 'mirror', 'ar_reflectance', 'port_facets')},
+                        **({'port_internal': opts['port_internal']} if opts.get('port_internal') else {})},
             'meaning': ('Total Coupling = mode η × power transmission along the chief ray (plane-wave Fresnel at every '
-                        'interface, mirror reflectance, Port facets, absorption), per input polarization. Items use '
+                        'interface, mirror reflectance, Port facets, absorption) × entered Port-internal losses (P12), per '
+                        'input polarization. Items use '
                         's/p-averaged values; totals use the polarization ray trace. Multiple reflections, coatings '
                         'other than a flat residual R, scattering and angular spread over the beam are not modelled.')}

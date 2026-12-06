@@ -146,7 +146,7 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
     if lb.get('status') == 'Computed':  # P9
         labels = {'mode': 'Mode Overlap', 'port_facets': 'Port 끝면 Fresnel', 'fresnel_lens': 'Lens 면 Fresnel',
                   'fresnel_block': '기판·Glass 면 Fresnel', 'mirrors': '반사면', 'absorption': '흡수',
-                  'field_content': 'Field 성분(P10)'}
+                  'field_content': 'Field 성분(P10)', 'port_internal': 'Port 내부(Edge coupler·Taper, 입력값)'}
         rows = [[labels.get(i['item'], i['item']), '' if i['count'] is None else str(i['count']), _n(i['db'], 3), i['detail']]
                 for i in lb['items']]
         t = lb['total_db']
@@ -155,6 +155,22 @@ def build(asm: Assembly, result, figures, drawing_svg, version='', date=''):
         h.append('<h3>손실 분해·Total Coupling (P9)</h3>')
         h.append(_table(['항목', '면 수', '손실 [dB]', '근거'], rows, numeric=(1, 2)))
         h.append(f'<p class="meta">{escape(lb.get("meaning", ""))}</p>')
+
+    ls = c.get('lens_shape') or {}
+    if ls.get('status') == 'Computed':  # P12: lens shape tolerances on the near-field check
+        lens_ko = {'source': 'Source 쪽', 'target': 'Target 쪽'}
+        rows = [[lens_ko[t['lens']], t['surface'] or '—', t['term_ko'], f"{_n(t['tolerance'], 3)} {t['unit']}",
+                 _n(t['loss_db_at_tolerance'], 4),
+                 ('> 50 × 가정 공차' if t['one_db_beyond_limit'] else '—') if t['one_db_tolerance'] is None
+                 else (f"≥ {_n(t['one_db_tolerance'], 3)} {t['unit']} (그 이상 Lens 형상 깨짐)" if t.get('one_db_limit') == 'geometry'
+                       else f"≥ {_n(t['one_db_tolerance'], 3)} {t['unit']}" if t.get('one_db_converged') is False
+                       else f"{_n(t['one_db_tolerance'], 3)} {t['unit']}")] for t in ls['terms']]
+        mc = ls['monte_carlo']
+        h.append('<h3>Lens 형상 공차 (P12, 근접장 Field 검산)</h3>')
+        h.append(_table(['Lens', '면', '항목', '가정 공차 ±', '공차 끝 손실 [dB]', '±1 dB 허용치'], rows, numeric=(4,)))
+        h.append(f'<p>모든 항목 동시(Monte Carlo {mc["samples"]}회): 중앙값 {_n(mc["median_db"], 3)} dB, p90 {_n(mc["p90_db"], 3)} dB, '
+                 f'p99 {_n(mc["p99_db"], 3)} dB, 1 dB 이내 {100 * mc["yield_1db"]:.1f} %.</p>')
+        h.append(f'<p class="meta">{escape(ls.get("method", ""))}. 제외: {escape(ls.get("omits", ""))}</p>')
 
     mt = c.get('mode_trace') or {}
     if mt.get('stations'):  # P12: the mode at every station and the Korean explanation
