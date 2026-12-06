@@ -600,6 +600,23 @@ def pareto(points, keys):
     return front
 
 
+NEAR_MATCH_CHUNK = 16
+
+
+def _near_match_trials(ports, constraints, points, lam_n):
+    """Separable near-match trials for a chunk of seeds: per seed the evaluated points, or None if it does not fold."""
+    out = []
+    for point in points:
+        try:
+            vertices, normals, lengths, cosines = fold(ports, point.a, point.c)
+        except (DomainError, ZeroDivisionError, ValueError, ArithmeticError):
+            out.append(None)
+            continue
+        kappas, _ = near_match_curvatures(ports, lengths, cosines, lam_n)
+        out.append(evaluate_point(ports, constraints, point.a, point.c, lam_n, kappas=kappas))
+    return out
+
+
 def _check_and_correct(candidate, document, constraints):
     """Non-paraxial check of one candidate and, when computed, its coma-correcting surfaces (P4)."""
     from . import nonparaxial
@@ -670,7 +687,28 @@ def design_continuous(document, constraints=Constraints(), *, include_map=True, 
         family = 'exact'
         pool = exact
         near_matches, optimised = [], 0
-        if not exact:
+        from . import parallel
+        if not exact and not tensor and parallel.active():
+            # P12: separable near-match trials in chunks of NEAR_MATCH_CHUNK seeds per worker job (single trials were
+            # cheaper than their transfer, P11); taken in seed order with the same stopping rule as the loop below
+            seeds = list(itertools.islice(near_match_seeds(grid), NEAR_MATCH_MAX_TRIALS))
+            span = NEAR_MATCH_CHUNK * parallel.workers()
+            tried, stop = 0, False
+            while tried < len(seeds) and not stop and not (tried >= NEAR_MATCH_FIRST_TRIALS and near_matches):
+                block = seeds[tried:tried + span]
+                parts = [block[j:j + NEAR_MATCH_CHUNK] for j in range(0, len(block), NEAR_MATCH_CHUNK)]
+                outs = [o for part in parallel.pmap(_near_match_trials, [(ports, constraints, part, lam_n) for part in parts])
+                        for o in part]
+                for found in outs:
+                    if tried >= NEAR_MATCH_MAX_TRIALS or (tried >= NEAR_MATCH_FIRST_TRIALS and near_matches):
+                        stop = True
+                        break
+                    tried += 1
+                    if found is not None and found[0].status == 'ok':
+                        near_matches.append(found[0])
+            family = 'near_match'
+            pool = near_matches
+        elif not exact:
             for tried, point in enumerate(near_match_seeds(grid)):
                 if tried >= NEAR_MATCH_MAX_TRIALS or (tried >= NEAR_MATCH_FIRST_TRIALS and near_matches):
                     break
