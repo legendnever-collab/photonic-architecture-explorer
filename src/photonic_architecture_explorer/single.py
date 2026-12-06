@@ -280,8 +280,9 @@ def with_lenses(engine_document, ports, constraints, tolerances=None):
 def study(engine_document, constraints, problem, tolerances=None):
     """Single-reflector Families (bare, and with Port lenses) when the Port axes meet; None otherwise."""
     from .external import adapt_ports
-    if problem.get('block') is not None:
-        return None
+    if problem.get('block') is not None and problem.get('medium') != 'block':
+        return None   # P12: a block problem is designed on the in-block equivalent Ports (mirror inside the block)
+    block = problem.get('block') is not None
     ports = adapt_ports(engine_document)
     hit = intersection(ports)
     if hit is None or hit['gap_m'] > INTERSECT_M or hit['a_m'] <= 0 or hit['c_m'] <= 0:
@@ -289,6 +290,9 @@ def study(engine_document, constraints, problem, tolerances=None):
     found = design(ports, constraints)
     bare = ({'status': 'Computed', 'reason': None, 'candidates': [record(ports, found, tolerances)]}
             if found['status'] == 'Computed' else {'status': 'Fail', 'reason': found['reason'], 'candidates': []})
+    if block:   # the Port lenses are designed for the ambient medium only
+        return {'bare': bare, 'lensed': {'status': 'Fail', 'candidates': [],
+                                         'reason': 'Port lenses are not designed inside a glass/polymer block'}}
     lensed, reasons = with_lenses(engine_document, ports, constraints, tolerances)
     good = [c for c in lensed if c['accepted']]
     lens_part = {'status': 'Computed' if good else 'Fail', 'candidates': lensed,

@@ -311,6 +311,18 @@ def topology_guidance(families, status):
              + '. Port 간격을 넓히거나 방향을 바꾸거나, Port 몸체·Envelope 제약을 확인하세요.'}]
 
 
+def _native_block_scenes(records, problem):
+    """P12: a Family designed on the in-block equivalent Ports gets the ambient segment to the real Port and the
+    TIR flag of each reflector (as the two-reflector records in _candidate)."""
+    crossing = problem['crossing']
+    original = getattr(adapt_ports(problem['ambient_engine']), crossing.side)
+    arrival = adapt_ports(problem['engine']).target.mode.q if crossing.side == 'target' else None
+    for record in records:
+        extend_with_crossing(record['scene'], crossing, original, arrival)
+        for mirror in record['scene']['mirrors']:
+            mirror['tir_possible'] = tir_possible(problem['block'].index, problem['ambient_index'], mirror['incidence_deg'])
+
+
 def extra_families(engine_input, constraints, problem, tolerances=None, need_more=False, document=None):
     """P4c Families with another number of reflectors (0 now; 1 and 3 later), each a dict with the
     accepted candidates (API records), all candidates, the status and the reason. P7a: close lenses for coaxial
@@ -339,6 +351,8 @@ def extra_families(engine_input, constraints, problem, tolerances=None, need_mor
     one = single.study(engine_input, constraints, problem, tolerances)
     if one:
         bare, lensed = one['bare'], one['lensed']
+        if problem.get('crossing') is not None:   # P12: draw the ambient segment, mark TIR like the relays
+            _native_block_scenes(bare['candidates'], problem)
         out.append({'key': 'single_reflector', 'label': '반사면 1개', 'elements': 1, 'status': bare['status'],
                     'reason': bare.get('reason'), 'accepted': bare['candidates'], 'candidates': bare['candidates']})
         lens_count = max((len(c['scene'].get('lenses', [])) for c in lensed['candidates']), default=2)
