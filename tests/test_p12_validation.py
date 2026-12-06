@@ -146,6 +146,18 @@ class ModeTraceTest(unittest.TestCase):
         self.assertTrue(all(isinstance(t, str) and t for t in mt['summary_ko']))
         self.assertTrue(any('물리광학' in t or 'Physical Optics' in t for t in mt['summary_ko']), mt['summary_ko'])
 
+    def test_single_reflector_outputs_build(self):
+        # P5 outputs (report, drawings, models) for a single-reflector candidate; the curvatures are plain floats
+        from photonic_architecture_explorer.outputs import export
+        doc = json.loads((SCENARIOS / 'L3-Mirror.json').read_text(encoding='utf-8'))
+        result = designed('L3-Mirror')
+        mirror = selected(result)['scene']['mirrors'][0]
+        self.assertTrue(all(type(k) is float for k in mirror['curvature_ts_per_m']))
+        _, files = export.files(doc, result, version='1.1.0', date='2026-12-07')
+        report = next(v for k, v in files.items() if k.endswith('report.html'))
+        text = report.decode('utf-8') if isinstance(report, bytes) else report
+        self.assertIn('Mode Profile 변화 (P12)', text)
+
     def test_total_score_needs_a_budget(self):
         self.assertIsNone(api._total_score({'metrics': {}}))
         self.assertEqual(api._total_score({'metrics': {'total_coupling': 0.9}}), 0.9)
