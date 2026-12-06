@@ -551,15 +551,14 @@ def _grin_side(q, n_port, wavelength, fraction, z_limit, t_max):
 SINGLET_FORMS = {'singlet': ('singlet1', 'singlet2')}   # a document's 'singlet' allows both
 
 
-def side_options(q, n_port, wavelength, planes, limit, r_max, margin, t_max, port_for_material, forms,
-                 profile=None, fiber_port=False, material_override=None):
-    """Lens designs for one Port in its own frame. `planes`: block faces in this frame, nearest first.
-    `profile`: P7b manufacturing profile key (its material, forms and limits); None = the P7a default material
-    (fused silica, or silicon for steep Ports) with two-sided singlets."""
+def side_plan(q, n_port, wavelength, planes, limit, r_max, margin, t_max, port_for_material, forms,
+              profile=None, fiber_port=False, material_override=None):
+    """The independent lens-design tasks for one Port (P12: they run one per worker): (ctx, tasks, early) where
+    `early` is a finished (options, reasons) result when nothing needs designing. Order of tasks = order of output."""
     from . import fabrication
-    out, reasons = [], []
+    tasks = []
     if 'none' in forms and profile is None:   # P11: no lens on this Port (a single lens on the other side)
-        out.append(SideDesign('none', [], [], n_port, (0.0, 0.0), 0.0, label='no lens'))
+        tasks.append(('none',))
     if profile is None:
         material = material_override or lens_module.choose_material(port_for_material)
         allowed = {'surface', 'bonded', 'singlet2'} & {x for f in forms for x in SINGLET_FORMS.get(f, (f,))}
@@ -569,11 +568,11 @@ def side_options(q, n_port, wavelength, planes, limit, r_max, margin, t_max, por
         try:
             material = fabrication.material(profile, wavelength)
         except DomainError as exc:
-            return [], [f'{spec["label"]}: {exc}']
+            return None, [], ([], [f'{spec["label"]}: {exc}'])
         wanted = {x for f in forms for x in SINGLET_FORMS.get(f, (f,))} | {'grin'}
         allowed = set(spec['forms']) & wanted
         if spec.get('ports') == 'fiber' and not fiber_port:
-            return [], [f'{spec["label"]}: fibre Ports only']
+            return None, [], ([], [f'{spec["label"]}: fibre Ports only'])
         layer = material['index']
     label = f'{fabrication.PROFILES[profile]["label"]}: ' if profile else ''
     w0 = _w0(q, wavelength, n_port)
@@ -584,55 +583,96 @@ def side_options(q, n_port, wavelength, planes, limit, r_max, margin, t_max, por
     first = planes[0] if planes else None
     space = (first[0] if first else limit) - CLEARANCE
     if 'surface' in allowed and first is not None:
-        z_face, n1, n2, _ = first
-        try:
-            out.append(_surface_side('surface', q, n_port, wavelength, z_face, n1, n2, r_max, margin,
-                                     material=material if profile else None, n_layer=layer))
-        except DomainError as exc:
-            reasons.append(f'{label}surface lens on {first[3]}: {exc}')
+        tasks.append(('surface',))
     if 'grin' in allowed:
-        for fraction in (0.25, 0.2, 0.3):
-            try:
-                out.append(_grin_side(q, n_port, wavelength, fraction, space, t_max))
-            except DomainError as exc:
-                reasons.append(f'{label}GRIN {fraction} pitch: {exc}')
+        tasks += [('grin', fraction) for fraction in (0.25, 0.2, 0.3)]
     contrast = abs(material['index'] - n_port) >= MIN_CONTRAST
     lensy = allowed & {'singlet1', 'singlet2', 'bonded'}
     if not contrast and lensy:
-        reasons.append(f"{label}{material['label']} lens in a medium of index {n_port:.3f}: no index contrast")
+        tasks.append(('reason', f"{label}{material['label']} lens in a medium of index {n_port:.3f}: no index contrast"))
     for w in widths:
         if not contrast or not lensy:
             break
-        for form in ('singlet2', 'singlet1'):
-            if form not in allowed:
-                continue
-            try:
-                out.append(_singlet_side(q, n_port, wavelength, w, material, r_max, margin, space, t_max,
-                                         two_sided=form == 'singlet2'))
-            except (DomainError, ValueError) as exc:
-                reasons.append(f'{label}{form} w′ {w * 1e6:.1f} µm: {exc}')
+        tasks += [('singlet', w, form) for form in ('singlet2', 'singlet1') if form in allowed]
         if 'bonded' in allowed:
-            try:
-                side = _surface_side('bonded', q, n_port, wavelength, None, material['index'], n_port, r_max, margin,
-                                     w_out=w, material=material)
-                if side.extent[1] + CLEARANCE > space:
-                    raise DomainError(f'bonded lens {side.extent[1] * 1e6:.0f} µm long, space {space * 1e6:.0f} µm')
-                if side.extent[1] > t_max:
-                    raise DomainError(f'bonded lens {side.extent[1] * 1e6:.0f} µm > max thickness {t_max * 1e6:.0f} µm')
-                out.append(side)
-            except DomainError as exc:
-                reasons.append(f'{label}bonded w′ {w * 1e6:.1f} µm: {exc}')
+            tasks.append(('bonded', w))
+    ctx = {'q': q, 'n_port': n_port, 'wavelength': wavelength, 'material': material, 'r_max': r_max,
+           'margin': margin, 'space': space, 't_max': t_max, 'layer': layer, 'profile': profile, 'label': label,
+           'first': first}
+    return ctx, tasks, None
+
+
+def side_task(ctx, task):
+    """One lens-design task of side_plan: ('side', SideDesign) or ('reason', text)."""
+    q, n_port, wavelength, material = ctx['q'], ctx['n_port'], ctx['wavelength'], ctx['material']
+    r_max, margin, space, t_max, label, profile = (ctx['r_max'], ctx['margin'], ctx['space'], ctx['t_max'],
+                                                   ctx['label'], ctx['profile'])
+    kind = task[0]
+    if kind == 'none':
+        return 'side', SideDesign('none', [], [], n_port, (0.0, 0.0), 0.0, label='no lens')
+    if kind == 'reason':
+        return 'reason', task[1]
+    if kind == 'surface':
+        z_face, n1, n2, name = ctx['first']
+        try:
+            return 'side', _surface_side('surface', q, n_port, wavelength, z_face, n1, n2, r_max, margin,
+                                         material=material if profile else None, n_layer=ctx['layer'])
+        except DomainError as exc:
+            return 'reason', f'{label}surface lens on {name}: {exc}'
+    if kind == 'grin':
+        try:
+            return 'side', _grin_side(q, n_port, wavelength, task[1], space, t_max)
+        except DomainError as exc:
+            return 'reason', f'{label}GRIN {task[1]} pitch: {exc}'
+    if kind == 'singlet':
+        _, w, form = task
+        try:
+            return 'side', _singlet_side(q, n_port, wavelength, w, material, r_max, margin, space, t_max,
+                                         two_sided=form == 'singlet2')
+        except (DomainError, ValueError) as exc:
+            return 'reason', f'{label}{form} w′ {w * 1e6:.1f} µm: {exc}'
+    w = task[1]
+    try:
+        side = _surface_side('bonded', q, n_port, wavelength, None, material['index'], n_port, r_max, margin,
+                             w_out=w, material=material)
+        if side.extent[1] + CLEARANCE > space:
+            raise DomainError(f'bonded lens {side.extent[1] * 1e6:.0f} µm long, space {space * 1e6:.0f} µm')
+        if side.extent[1] > t_max:
+            raise DomainError(f'bonded lens {side.extent[1] * 1e6:.0f} µm > max thickness {t_max * 1e6:.0f} µm')
+        return 'side', side
+    except DomainError as exc:
+        return 'reason', f'{label}bonded w′ {w * 1e6:.1f} µm: {exc}'
+
+
+def side_finish(ctx, results):
+    """Options and reasons of one Port from its task results, with the profile's geometry limits."""
+    from . import fabrication
+    out = [v for k, v in results if k == 'side']
+    reasons = [v for k, v in results if k == 'reason']
+    profile = ctx['profile']
     if profile:
         kept = []
         for side in out:
             side.profile = profile
             why = fabrication.check_geometry(profile, side)
             if why:
-                reasons.append(f'{label}{side.form} Ø {2 * side.radius * 1e6:.0f} µm: {why}')
+                reasons.append(f"{ctx['label']}{side.form} Ø {2 * side.radius * 1e6:.0f} µm: {why}")
             else:
                 kept.append(side)
         out = kept
     return out, reasons
+
+
+def side_options(q, n_port, wavelength, planes, limit, r_max, margin, t_max, port_for_material, forms,
+                 profile=None, fiber_port=False, material_override=None):
+    """Lens designs for one Port in its own frame. `planes`: block faces in this frame, nearest first.
+    `profile`: P7b manufacturing profile key (its material, forms and limits); None = the P7a default material
+    (fused silica, or silicon for steep Ports) with two-sided singlets."""
+    ctx, tasks, early = side_plan(q, n_port, wavelength, planes, limit, r_max, margin, t_max, port_for_material,
+                                  forms, profile, fiber_port, material_override)
+    if early is not None:
+        return early
+    return side_finish(ctx, [side_task(ctx, t) for t in tasks])
 
 
 # ----------------------------------------------------------------------------------------------- pair
@@ -1004,7 +1044,8 @@ def build_scene(lay, src, tgt, trim, entries):
         k = next((i for i, (a, b) in enumerate(zip(cuts[:-1], cuts[1:])) if a - 1e-12 <= z <= b + 1e-12), len(segments) - 1)
         beam.append({'segment': min(k, len(segments) - 1), 'distance_mm': z * 1e3, 'point_mm': list(_world(lay, z) * 1e3),
                      'radius_t_um': radius(q[0], lay.wavelength, n) * 1e6,
-                     'radius_s_um': radius(q[1], lay.wavelength, n) * 1e6})
+                     'radius_s_um': radius(q[1], lay.wavelength, n) * 1e6,
+                     'curvature_ts_per_m': [(1 / q[0]).real, (1 / q[1]).real]})
     points = [list(_world(lay, z) * 1e3) for z in cuts]
     mirrors = []
     if lay.fold is not None:
@@ -1091,10 +1132,6 @@ def _is_fiber(document, name):
     return is_fiber_port(document['ports'][name])
 
 
-def _side_job(args, kwargs):
-    return side_options(*args, **kwargs)
-
-
 def _rank_job(lay, a, b, trim, iterations):
     """One lens pair on the field check: (quick η, trim, stack, q_s, q_t, widest) or the DomainError text."""
     q_s = _port_q(lay.q_source, lay.n_source, a.n_port)
@@ -1133,7 +1170,13 @@ def study(document, constraints):
         jobs.append(((q_rev, lay.n_target, lay.wavelength, [p for p in rev_planes if p[0] < L], half,
                       r_max, margin, t_max, lay.target, forms),
                      {'profile': prof, 'fiber_port': _is_fiber(document, 'target'), 'material_override': override}))
-    results = parallel.pmap(_side_job, jobs)
+    # P12: every lens-design task of every profile and side in one pool (the profile-level jobs were uneven: one
+    # profile's singlets took ≈ 57 s while others took seconds); results are put back in task order per side
+    plans = [side_plan(*args, **kwargs) for args, kwargs in jobs]
+    flat = [(ctx, t) for ctx, tasks, early in plans if early is None for t in tasks]
+    done = iter(parallel.pmap(side_task, flat))
+    results = [early if early is not None else side_finish(ctx, [next(done) for _ in tasks])
+               for ctx, tasks, early in plans]
     for i, prof in enumerate(profiles):
         (o, r), (o2, r2) = results[2 * i], results[2 * i + 1]
         src_opts += o

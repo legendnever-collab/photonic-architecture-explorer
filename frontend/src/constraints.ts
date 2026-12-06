@@ -1,5 +1,5 @@
 import { clone, type Store } from './state';
-import type { ArraySpec, BodyKind, BoxMm, Constraints, LensDesignSpec, LossOptions, PortBodySpec, PositionErrorKey, SubstrateSpec, ToleranceKey, Vec3 } from './types';
+import type { ArraySpec, BodyKind, BoxMm, Constraints, LensDesignSpec, LossOptions, PortBodySpec, PositionErrorKey, ShapeToleranceKey, SubstrateSpec, ToleranceKey, Vec3 } from './types';
 import { el } from './util';
 
 /** Constraint card: they can only tighten the frozen guards (incidence ≤ 70°). */
@@ -122,6 +122,29 @@ export function constraintsCard(store: Store, rerender: () => void) {
   card.append(numberRow('losses.absorption.lens', 'Lens 재료 흡수 [dB/mm] (기본 0)', lo.absorption_db_per_mm?.lens ?? null, 0.01,
     (v) => setLoss((l) => { l.absorption_db_per_mm = { ...(l.absorption_db_per_mm ?? {}) }; if (v === null) delete l.absorption_db_per_mm.lens; else l.absorption_db_per_mm.lens = v; })));
 
+  for (const [port, name] of [['source', 'Source'], ['target', 'Target']] as const) {   // P12: Edge coupler / taper
+    const rec = lo.port_internal?.[port];
+    card.append(numberRow(`losses.port_internal.${port}`, `${name} Port 내부 손실 [dB] (Edge coupler·Taper, 입력값)`, rec?.db ?? null, 0.01,
+      (v) => setLoss((l) => {
+        const pi = { ...(l.port_internal ?? {}) };
+        if (v === null) delete pi[port]; else pi[port] = { ...(pi[port] ?? {}), db: v };
+        delete pi[port]?.db_s; delete pi[port]?.db_t;
+        if (Object.keys(pi).length) l.port_internal = pi; else delete l.port_internal;
+      })));
+    if (rec) {
+      const src = el('input', { type: 'text', 'data-key': `losses.port_internal.${port}.source`, value: rec.source ?? '',
+        placeholder: '출처(문헌·측정)' }) as HTMLInputElement;
+      src.addEventListener('change', () => setLoss((l) => {
+        const pi = { ...(l.port_internal ?? {}) };
+        pi[port] = { ...(pi[port] ?? {}), source: src.value || undefined };
+        if (!src.value) delete pi[port]!.source;
+        l.port_internal = pi;
+      }));
+      card.append(el('div', { class: 'field', title: '엔진은 Port Mode를 끝면의 주어진 Mode로 두므로 Taper 내부 전이는 계산하지 않습니다' },
+        el('label', {}, `${name} 내부 손실 출처`), src));
+    }
+  }
+
   const tol = doc.tolerances ?? {};
   const setTol = (key: ToleranceKey, v: number | null) => {
     const next = clone(doc);
@@ -226,6 +249,19 @@ export function constraintsCard(store: Store, rerender: () => void) {
       fab, ' 제조 방식 7종 비교 (P7b)'));
     card.append(numberRow('lens_design.material_index', 'Lens 재료 굴절률 (비우면 자동 선택)', ld.material_index ?? null, 0.001,
       (v) => setLens((l) => { if (v == null) { delete l.material_index; delete l.material_label; delete l.material_source; } else l.material_index = v; })));
+    card.append(el('div', { class: 'subhead', title: '선택 후보의 Lens 형상을 바꿔 근접장 Field 검산을 다시 돌립니다(± 균일 분포, 가정 공차)' },
+      'Lens 형상 공차 (P12, ± 가정)'));
+    const st = ld.shape_tolerances ?? {};
+    const shapeRows: [ShapeToleranceKey, string, number, number][] = [
+      ['radius_pct', '곡률 반경 ± [%]', 1.0, 0.1], ['conic', 'Conic ±', 0.05, 0.01], ['vertex_um', '두께·높이 ± [µm]', 1.0, 0.1],
+      ['form_pv_um', '형상 오차 PV ± [µm] (r⁴)', 0.3, 0.05], ['shrinkage_pct', '등방 수축 ± [%] (0 = 보정됨)', 0.0, 0.1]];
+    for (const [key, label, dflt, step] of shapeRows) {
+      card.append(numberRow(`lens_design.shape_tolerances.${key}`, label, st[key] ?? dflt, step, (v) => setLens((l) => {
+        const t = { ...(l.shape_tolerances ?? {}) };
+        if (v === null) delete t[key]; else t[key] = v;
+        if (Object.keys(t).length) l.shape_tolerances = t; else delete l.shape_tolerances;
+      })));
+    }
     const forms: [NonNullable<LensDesignSpec['forms']>[number], string][] = [['singlet', '독립 Lens'], ['surface', '기판 면 Lens'], ['bonded', '끝면 접합 Lens'],
       ['grin', 'GRIN Fiber Lens'], ['none', 'Lens 없는 Port (반대쪽 접합 Lens 하나로 결상)']];
     const defaults: NonNullable<LensDesignSpec['forms']> = ['singlet', 'surface', 'bonded'];   // the engine's default forms

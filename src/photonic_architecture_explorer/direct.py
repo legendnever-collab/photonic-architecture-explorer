@@ -82,7 +82,8 @@ def base_scene(start, end, q_axes, axes, lam, samples=24):
     for k in range(samples + 1):
         z = length * k / samples
         out.append({'segment': 0, 'distance_mm': z * 1e3, 'point_mm': list((start + direction * z) * 1e3),
-                    'radius_t_um': _radius(q_axes[0] + z, lam) * 1e6, 'radius_s_um': _radius(q_axes[1] + z, lam) * 1e6})
+                    'radius_t_um': _radius(q_axes[0] + z, lam) * 1e6, 'radius_s_um': _radius(q_axes[1] + z, lam) * 1e6,
+                    'curvature_ts_per_m': [(1 / (q_axes[0] + z)).real, (1 / (q_axes[1] + z)).real]})
     segment = {'start_mm': list(start * 1e3), 'end_mm': list(end * 1e3), 'length_mm': length * 1e3,
                'direction': list(direction), 't_axis': list(axes[0]), 's_axis': list(axes[1])}
     return {'mirrors': [], 'path': {'points_mm': [list(start * 1e3), list(end * 1e3)], 'segments': [segment],

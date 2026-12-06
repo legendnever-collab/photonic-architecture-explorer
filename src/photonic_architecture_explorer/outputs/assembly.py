@@ -155,7 +155,7 @@ def _mirror_part(mirror, numeral, index):
     sides = [np.vstack([boundary[i], boundary[i + 1], back[i + 1], back[i], boundary[i]]) for i in range(len(boundary) - 1)]
     flat = all(abs(k) < 1e-9 for k in mirror['curvature_ts_per_m'])
     ordinal = ['제1', '제2', '제3', '제4'][index]
-    signs = {(k > 0) - (k < 0) for k in mirror['curvature_ts_per_m'] if abs(k) > 1e-9}
+    signs = {int(k > 0) - int(k < 0) for k in mirror['curvature_ts_per_m'] if abs(k) > 1e-9}
     shape = ' (평면)' if flat else ' (오목 곡면)' if signs == {1} else ' (볼록 곡면)' if signs == {-1} else ' (곡면)'
     return Part(numeral, mirror['id'], 'mirror', f'{ordinal} 반사면{shape}',
                 f'{["first", "second", "third", "fourth"][index]} reflector', edges=edges, faces=sides + [back, boundary],

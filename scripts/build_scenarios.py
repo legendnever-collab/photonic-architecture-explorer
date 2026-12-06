@@ -205,6 +205,42 @@ def literature_facet(scenario, title, spacing=0.06):
     return d
 
 
+def literature_mirror_fibre(scenario, title):
+    """P12 literature case 3: Dietrich et al., Nat. Photon. 12, 241 (2018), free-form TIR mirror printed on an SMF
+    facet, SMF → SMF 90° bend at 1550 nm, IP-Dip n = 1.52: measured 0.6 dB (η 87 %). Assumed geometry (not given):
+    fibre axis 30 µm below the polymer top, mirror 30 µm from the fibre facet, second fibre 2 µm above the top."""
+    src = synthetic_port('SMF with printed mirror (Dietrich 2018: 10 µm MFD)', [10.0, 10.0], [0, 0, -0.03], X,
+                         note='Dietrich et al. 2018: SMF MFD 10 µm; fibre facet bonded to the printed polymer')
+    src['medium'] = 'block'
+    tgt = synthetic_port('SMF (Dietrich 2018: 10 µm MFD)', [10.0, 10.0], [0.03, 0, 0.002], [0.0, 0.0, 1.0], sagittal=Y,
+                         note='Dietrich et al. 2018: SMF MFD 10 µm, 2 µm air gap (assumed)')
+    d = doc(scenario, title, 1550.0, src, tgt, 'One printed TIR mirror on the first fibre facet, 90° to the second fibre (geometry assumed).')
+    d['medium_block'] = {'label': 'IP-Dip (Dietrich 2018)', 'index': 1.52, 'surface_point_mm': [0, 0, 0],
+                         'surface_normal': [0, 0, 1], 'thickness_mm': 0.2,
+                         'index_source': {'provenance': 'measured', 'source': 'Dietrich et al., Nat. Photon. 2018: n = 1.52'}}
+    d['losses'] = {'mirror': 'tir', 'block_coating': 'uncoated', 'port_facets': {'source': 1.4677, 'target': 1.4677}}
+    d['families'] = {'rank': 'total'}
+    return d
+
+
+def literature_mirror_vcsel(scenario, title):
+    """P12 literature case 4: Dietrich et al. 2018, free-form TIR mirror on an SMF facet above a VCSEL (7.5 µm MFD,
+    1550 nm): measured 1.1 dB (η 78 %). Assumed geometry: VCSEL 2 µm below the polymer, fibre axis 20 µm into the
+    polymer, mirror 35 µm from the fibre facet."""
+    src = synthetic_port('VCSEL (Dietrich 2018: 7.5 µm MFD)', [7.5, 7.5], [0, 0, -0.002], [0.0, 0.0, 1.0], sagittal=Y,
+                         note='Dietrich et al. 2018: VCSEL MFD 7.5 µm (taken as a Gaussian)')
+    tgt = synthetic_port('SMF with printed mirror (Dietrich 2018: 10 µm MFD)', [10.0, 10.0], [0.035, 0, 0.02], X,
+                         note='Dietrich et al. 2018: SMF MFD 10 µm; fibre facet bonded to the printed polymer')
+    tgt['medium'] = 'block'
+    d = doc(scenario, title, 1550.0, src, tgt, 'One printed TIR mirror on the fibre facet above the VCSEL (geometry assumed).')
+    d['medium_block'] = {'label': 'IP-Dip (Dietrich 2018)', 'index': 1.52, 'surface_point_mm': [0, 0, 0],
+                         'surface_normal': [0, 0, -1], 'thickness_mm': 0.2,
+                         'index_source': {'provenance': 'measured', 'source': 'Dietrich et al., Nat. Photon. 2018: n = 1.52'}}
+    d['losses'] = {'mirror': 'tir', 'block_coating': 'uncoated', 'port_facets': {'target': 1.4677}}
+    d['families'] = {'rank': 'total'}
+    return d
+
+
 SCENARIOS = [
     ('S1', 'S1 · SMF → SMF, 공기 중 90° Fold', 'S1.json', 'Tool sanity check against a known exact-q relay',
      doc('S1', 'S1 · SMF-28 → SMF-28, 90° Fold', 1310.0,
@@ -370,6 +406,15 @@ SCENARIOS = [
      'Literature case 2: one printed lens on the fibre, measured 0.6 dB (P11)',
      literature_facet('L2-Facet', 'L2 · Literature: printed lens on the SMF facet, InP laser → SMF (Dietrich et al. 2018)'),
      {'status': 'Computed', 'min_candidates': 1, 'family': 'close_lens', 'target': {'status': 'Computed', 'phase': 'P11'}}),
+    # P12: reflector literature comparisons (printed TIR mirrors near the fibre waist: physical-optics check)
+    ('L3-Mirror', 'L3 · 문헌 비교: SMF 끝면 인쇄 TIR 반사면, SMF → SMF 90° (Dietrich 2018)', 'L3-Mirror.json',
+     'Literature case 3: one printed mirror, measured 0.6 dB (P12)',
+     literature_mirror_fibre('L3-Mirror', 'L3 · Literature: printed TIR mirror, SMF → SMF 90° (Dietrich et al. 2018)'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'single_reflector', 'target': {'status': 'Computed', 'phase': 'P12'}}),
+    ('L4-VCSEL', 'L4 · 문헌 비교: SMF 끝면 인쇄 TIR 반사면, VCSEL → SMF (Dietrich 2018)', 'L4-VCSEL.json',
+     'Literature case 4: one printed mirror above a VCSEL, measured 1.1 dB (P12)',
+     literature_mirror_vcsel('L4-VCSEL', 'L4 · Literature: printed TIR mirror, VCSEL → SMF (Dietrich et al. 2018)'),
+     {'status': 'Computed', 'min_candidates': 1, 'family': 'single_reflector', 'target': {'status': 'Computed', 'phase': 'P12'}}),
     # P10: a grating-coupler Target behind a fold mirror (Case B) and a sampled-field Target (Case A)
     ('S10-B', 'S10-B · Case B Fold: 유리 WG → Cavity Lens → 반사면 → PIC Grating', 'S10-B.json',
      'Grating coupler Port and a plane fold mirror in the close-lens family (P10)',

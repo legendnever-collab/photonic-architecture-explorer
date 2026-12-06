@@ -311,6 +311,25 @@ def topology_guidance(families, status):
              + '. Port 간격을 넓히거나 방향을 바꾸거나, Port 몸체·Envelope 제약을 확인하세요.'}]
 
 
+def _native_block_scenes(records, problem):
+    """P12: a Family designed on the in-block equivalent Ports gets the ambient segment to the real Port and the
+    TIR flag of each reflector (as the two-reflector records in _candidate)."""
+    crossing = problem['crossing']
+    original = getattr(adapt_ports(problem['ambient_engine']), crossing.side)
+    arrival = adapt_ports(problem['engine']).target.mode.q if crossing.side == 'target' else None
+    engine_target = adapt_ports(problem['engine']).target
+    lam_n = engine_target.mode.wavelength / engine_target.mode.index
+    for record in records:
+        last = record['scene']['beam']['samples'][-1]
+        if crossing.side == 'target' and last.get('curvature_ts_per_m'):
+            # the beam that arrives at the block surface (forward), not the Target mode traced back (mode viewer)
+            arrival = tuple(1 / complex(c, -lam_n / (math.pi * (w * 1e-6) ** 2))
+                            for c, w in zip(last['curvature_ts_per_m'], (last['radius_t_um'], last['radius_s_um'])))
+        extend_with_crossing(record['scene'], crossing, original, arrival)
+        for mirror in record['scene']['mirrors']:
+            mirror['tir_possible'] = tir_possible(problem['block'].index, problem['ambient_index'], mirror['incidence_deg'])
+
+
 def extra_families(engine_input, constraints, problem, tolerances=None, need_more=False, document=None):
     """P4c Families with another number of reflectors (0 now; 1 and 3 later), each a dict with the
     accepted candidates (API records), all candidates, the status and the reason. P7a: close lenses for coaxial
@@ -339,6 +358,8 @@ def extra_families(engine_input, constraints, problem, tolerances=None, need_mor
     one = single.study(engine_input, constraints, problem, tolerances)
     if one:
         bare, lensed = one['bare'], one['lensed']
+        if problem.get('crossing') is not None:   # P12: draw the ambient segment, mark TIR like the relays
+            _native_block_scenes(bare['candidates'], problem)
         out.append({'key': 'single_reflector', 'label': '반사면 1개', 'elements': 1, 'status': bare['status'],
                     'reason': bare.get('reason'), 'accepted': bare['candidates'], 'candidates': bare['candidates']})
         lens_count = max((len(c['scene'].get('lenses', [])) for c in lensed['candidates']), default=2)
@@ -361,9 +382,8 @@ def extra_families(engine_input, constraints, problem, tolerances=None, need_mor
 
 
 def _total_score(c):
-    """P11 families.rank 'total': Total Coupling of the loss budget, the mode η where no budget was computed."""
-    total = c['metrics'].get('total_coupling')
-    return total if total is not None else _final_eta(c)
+    """P11 families.rank 'total': Total Coupling of the loss budget (None where no budget was computed)."""
+    return c['metrics'].get('total_coupling')   # P12: a candidate without a loss budget does not outrank one with it
 
 
 def compare_families(report, mirror_candidates, lens_review, lens_mode, extra=(), score=None):
@@ -606,6 +626,7 @@ def design(document):
                                           'screening_counts', 'closest_exact', 'elapsed_seconds', 'verification',
                                           'nonparaxial_screen')}
     loss_review(document, problem, candidates, port_fields)   # P9: Total Coupling per candidate
+    shape_review(document, candidates, selected_id)            # P12: lens shape tolerances of the chosen close-lens pair
     array_review = array_study(document, candidates, selected_id, ports)
     if array_review and array_review.get('status') == 'Computed':
         array_review['loss_budget'] = channel_budget(array_review, candidates)
@@ -639,11 +660,26 @@ def design(document):
     return _strip_private(result)
 
 
+def _eta_method(c):
+    """Short Korean name of the check that gave the candidate's final mode η."""
+    if c.get('close_lens'):
+        return '근접장 Field 검산'
+    check = c.get('nonparaxial_check') or {}
+    if 'physical optics' in (check.get('method') or ''):
+        return 'Physical Optics(Kirchhoff) 검산'
+    if c['metrics'].get('corrected_nonparaxial_overlap') is not None:
+        return '보정 곡면의 비근축 검산'
+    if c['metrics'].get('nonparaxial_overlap') is not None:
+        return '비근축 광선 검산'
+    return '근축 Gaussian(검산 범위 밖)'
+
+
 def loss_review(document, problem, candidates, port_fields=None):
     """P9: loss budget (Fresnel, mirrors, Port facets, absorption, polarization) for every candidate with a scene."""
-    from . import losses
+    from . import losses, modeview
     block = problem.get('block')
     relay = block.index if problem['medium'] == 'block' and block else document['ambient_index']
+    native = adapt_ports(problem['ambient_engine'])
     for c in candidates:
         eta = _final_eta(c)
         if c.get('scene') is None or eta is None:
@@ -653,6 +689,12 @@ def loss_review(document, problem, candidates, port_fields=None):
         if c['loss_budget'].get('status') == 'Computed':
             c['metrics']['total_coupling'] = c['loss_budget']['total_coupling']['average']
             c['metrics']['total_coupling_db'] = c['loss_budget']['total_db']['average']
+        try:   # P12: mode stations and the Korean explanation
+            last = ((c['scene'].get('beam') or {}).get('samples') or [{}])[-1].get('medium')
+            arrival_index = block.index if last == 'block' and block else document['ambient_index'] if last == 'ambient' else relay
+            c['mode_trace'] = modeview.trace(c, native.source, native.target, eta, _eta_method(c), arrival_index)
+        except (KeyError, ValueError, ZeroDivisionError, TypeError, IndexError) as exc:
+            c['mode_trace'] = {'status': 'Uncomputed', 'reason': f'mode trace: {exc}'}
 
 
 def channel_budget(review, candidates):
@@ -701,6 +743,19 @@ def fabrication_review(extra):
     if not close or not close.get('fabrication'):
         return None
     return {'profiles': fabrication.table(), 'comparison': close['fabrication']}
+
+
+def shape_review(document, candidates, selected_id):
+    """P12: lens shape tolerances (field check on perturbed shapes) for the selected close-lens candidate."""
+    from . import lens_shape
+    chosen = next((c for c in candidates if c['id'] == selected_id), None)
+    if chosen is None or chosen.get('family') != 'close_lens' or not chosen.get('_pair') or not chosen.get('accepted'):
+        return
+    lay, a, b, trim = chosen['_pair']
+    try:
+        chosen['lens_shape'] = lens_shape.study(lay, a, b, trim, (document.get('lens_design') or {}).get('shape_tolerances'))
+    except (DomainError, ValueError, FloatingPointError) as exc:
+        chosen['lens_shape'] = {'status': 'Uncomputed', 'reason': str(exc)}
 
 
 def close_lens_array(spec, candidate):

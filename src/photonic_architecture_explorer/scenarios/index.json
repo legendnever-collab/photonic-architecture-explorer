@@ -405,6 +405,36 @@
       }
     },
     {
+      "id": "L3-Mirror",
+      "title": "L3 · 문헌 비교: SMF 끝면 인쇄 TIR 반사면, SMF → SMF 90° (Dietrich 2018)",
+      "file": "L3-Mirror.json",
+      "decision": "Literature case 3: one printed mirror, measured 0.6 dB (P12)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "single_reflector",
+        "target": {
+          "status": "Computed",
+          "phase": "P12"
+        }
+      }
+    },
+    {
+      "id": "L4-VCSEL",
+      "title": "L4 · 문헌 비교: SMF 끝면 인쇄 TIR 반사면, VCSEL → SMF (Dietrich 2018)",
+      "file": "L4-VCSEL.json",
+      "decision": "Literature case 4: one printed mirror above a VCSEL, measured 1.1 dB (P12)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 1,
+        "family": "single_reflector",
+        "target": {
+          "status": "Computed",
+          "phase": "P12"
+        }
+      }
+    },
+    {
       "id": "S10-B",
       "title": "S10-B · Case B Fold: 유리 WG → Cavity Lens → 반사면 → PIC Grating",
       "file": "S10-B.json",

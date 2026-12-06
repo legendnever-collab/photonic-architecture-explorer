@@ -1,0 +1,123 @@
+{
+  "schema": "pae.design/1",
+  "title": "L3 · Literature: printed TIR mirror, SMF → SMF 90° (Dietrich et al. 2018)",
+  "scenario": "L3-Mirror",
+  "description": "One printed TIR mirror on the first fibre facet, 90° to the second fibre (geometry assumed).",
+  "wavelength_nm": 1550.0,
+  "ambient_index": 1.0,
+  "ports": {
+    "source": {
+      "label": "SMF with printed mirror (Dietrich 2018: 10 µm MFD)",
+      "preset": null,
+      "position_mm": [
+        0,
+        0,
+        -0.03
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        10.0,
+        10.0
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "synthetic",
+          "source": "Dietrich et al. 2018: SMF MFD 10 µm; fibre facet bonded to the printed polymer"
+        },
+        "phase": {
+          "provenance": "synthetic",
+          "source": "Flat phase, synthetic assumption"
+        }
+      },
+      "medium": "block"
+    },
+    "target": {
+      "label": "SMF (Dietrich 2018: 10 µm MFD)",
+      "preset": null,
+      "position_mm": [
+        0.03,
+        0,
+        0.002
+      ],
+      "direction": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        10.0,
+        10.0
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "synthetic",
+          "source": "Dietrich et al. 2018: SMF MFD 10 µm, 2 µm air gap (assumed)"
+        },
+        "phase": {
+          "provenance": "synthetic",
+          "source": "Flat phase, synthetic assumption"
+        }
+      }
+    }
+  },
+  "medium_block": {
+    "label": "IP-Dip (Dietrich 2018)",
+    "index": 1.52,
+    "surface_point_mm": [
+      0,
+      0,
+      0
+    ],
+    "surface_normal": [
+      0,
+      0,
+      1
+    ],
+    "thickness_mm": 0.2,
+    "index_source": {
+      "provenance": "measured",
+      "source": "Dietrich et al., Nat. Photon. 2018: n = 1.52"
+    }
+  },
+  "losses": {
+    "mirror": "tir",
+    "block_coating": "uncoated",
+    "port_facets": {
+      "source": 1.4677,
+      "target": 1.4677
+    }
+  },
+  "families": {
+    "rank": "total"
+  }
+}

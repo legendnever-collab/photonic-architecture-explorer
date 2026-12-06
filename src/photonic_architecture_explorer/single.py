@@ -81,7 +81,7 @@ def design(ports, constraints=None):
     P = np.diag(np.diag((Q_in - Q_req).real))
     eta = overlap(Q_in - P, Q_req, k)
     cos = math.cos(theta)
-    kappa = (P[0, 0] * cos / 2, P[1, 1] / (2 * cos))
+    kappa = (float(P[0, 0] * cos / 2), float(P[1, 1] / (2 * cos)))
     footprint = tuple(math.sqrt(-lam_n / (math.pi * (np.linalg.inv(Q_in)[i, i] ** -1).imag)) for i in range(2))
     surface = (footprint[0] / cos, footprint[1])
     footprint_curvature = max(3 * w * abs(kk) for w, kk in zip(surface, kappa))
@@ -131,7 +131,13 @@ def record(ports, found, tolerances=None, nonparaxial_check=True):
     lam_n = s.mode.wavelength / s.mode.index
     points = [np.asarray(s.position, float), np.asarray(m.vertex, float), np.asarray(t.position, float)]
     segments, samples, travelled = [], [], 0.0
-    # paraxial beam: Source mode to the reflector, Target mode (backwards) after it
+    # paraxial beam: Source mode to the reflector, then the reflected beam forward to the Target (P12: the mode viewer
+    # compares what arrives with the Target mode; before P12 the Target mode was drawn backwards after the reflector)
+    q_after = None
+    if found.get('Q_in') is not None:
+        cos = math.cos(math.radians(found['incidence_deg']))
+        P = np.diag([2 * m.curvatures[0] / cos, 2 * m.curvatures[1] * cos])
+        q_after = np.linalg.inv(found['Q_in'] - P)      # q matrix just after the reflector, (t_out, s) frame
     for j, (start, end) in enumerate(zip(points, points[1:])):
         length = float(np.linalg.norm(end - start))
         direction = (end - start) / length
@@ -140,12 +146,12 @@ def record(ports, found, tolerances=None, nonparaxial_check=True):
                          'direction': list(direction), 't_axis': list(t_axis), 's_axis': list(sag)})
         for kk in range(25):
             z = length * kk / 24
-            if j == 0:
-                radii = [_radius(q + z, lam_n) for q in s.mode.q]
-            else:
-                radii = [_radius(q - (length - z), lam_n) for q in t.mode.q]
+            qz = ([q + z for q in s.mode.q] if j == 0 else [q - (length - z) for q in t.mode.q] if q_after is None
+                  else [q_after[0, 0] + z, q_after[1, 1] + z])
+            radii = [_radius(q, lam_n) for q in qz]
             samples.append({'segment': j, 'distance_mm': (travelled + z) * 1e3, 'point_mm': list((start + direction * z) * 1e3),
-                            'radius_t_um': radii[0] * 1e6, 'radius_s_um': radii[1] * 1e6})
+                            'radius_t_um': radii[0] * 1e6, 'radius_s_um': radii[1] * 1e6,
+                            'curvature_ts_per_m': [(1 / q).real for q in qz]})
         travelled += length
     tuple_ = nonparaxial.mirror_tuple(m.vertex, m.normal, sag, m.curvatures, m.half_aperture)
     args = system_args(ports)
@@ -153,6 +159,12 @@ def record(ports, found, tolerances=None, nonparaxial_check=True):
         check, corrected, poly = {'status': 'Uncomputed'}, None, ()
     else:
         check = nonparaxial.check(*args[:8], [tuple_], *args[8:])
+        if check['status'] == 'Outside domain':   # P12: the mirror is near a waist: physical optics instead
+            from . import physical_optics
+            k = 2 * math.pi * s.mode.index / s.mode.wavelength
+            po = physical_optics.check_single((s.position, s.direction, s.sagittal, *s.mode.q), tuple_,
+                                              (t.position, t.direction, t.sagittal, *t.mode.q), k)
+            check = {**po, 'ray_check': check}
         corrected, poly = _corrected(args, tuple_, m, s.mode.wavelength)
     mirror_scene = {'id': 'M1', 'vertex_mm': list(np.asarray(m.vertex) * 1e3), 'normal': list(m.normal),
                     't_axis': list(np.cross(sag, m.normal)), 's_axis': list(sag),
@@ -280,8 +292,9 @@ def with_lenses(engine_document, ports, constraints, tolerances=None):
 def study(engine_document, constraints, problem, tolerances=None):
     """Single-reflector Families (bare, and with Port lenses) when the Port axes meet; None otherwise."""
     from .external import adapt_ports
-    if problem.get('block') is not None:
-        return None
+    if problem.get('block') is not None and problem.get('medium') != 'block':
+        return None   # P12: a block problem is designed on the in-block equivalent Ports (mirror inside the block)
+    block = problem.get('block') is not None
     ports = adapt_ports(engine_document)
     hit = intersection(ports)
     if hit is None or hit['gap_m'] > INTERSECT_M or hit['a_m'] <= 0 or hit['c_m'] <= 0:
@@ -289,6 +302,9 @@ def study(engine_document, constraints, problem, tolerances=None):
     found = design(ports, constraints)
     bare = ({'status': 'Computed', 'reason': None, 'candidates': [record(ports, found, tolerances)]}
             if found['status'] == 'Computed' else {'status': 'Fail', 'reason': found['reason'], 'candidates': []})
+    if block:   # the Port lenses are designed for the ambient medium only
+        return {'bare': bare, 'lensed': {'status': 'Fail', 'candidates': [],
+                                         'reason': 'Port lenses are not designed inside a glass/polymer block'}}
     lensed, reasons = with_lenses(engine_document, ports, constraints, tolerances)
     good = [c for c in lensed if c['accepted']]
     lens_part = {'status': 'Computed' if good else 'Fail', 'candidates': lensed,

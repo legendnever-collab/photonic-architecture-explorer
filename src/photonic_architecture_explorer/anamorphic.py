@@ -257,10 +257,12 @@ def _scene(ls, cyls, lt, q_s1, ports, basis_s, lam):
             if glass:
                 f = k / 12
                 rt, rs = (1 - f) * r0[0] + f * r1[0], (1 - f) * r0[1] + f * r1[1]
+                curv = {}
             else:
                 rt, rs = _radius(q[0] + z, lam), _radius(q[1] + z, lam)
+                curv = {'curvature_ts_per_m': [(1 / (q[0] + z)).real, (1 / (q[1] + z)).real]}
             samples.append({'segment': index, 'distance_mm': (distance + z) * 1e3, 'point_mm': list((p0 + direction * z) * 1e3),
-                            'radius_t_um': rt * 1e6, 'radius_s_um': rs * 1e6, **({'medium': 'lens'} if glass else {})})
+                            'radius_t_um': rt * 1e6, 'radius_s_um': rs * 1e6, **curv, **({'medium': 'lens'} if glass else {})})
         q = after if glass else (q[0] + length, q[1] + length)
         segments.append({'start_mm': list(p0 * 1e3), 'end_mm': list(p1 * 1e3), 'length_mm': length * 1e3,
                          'direction': list(direction), 't_axis': list(basis_s[0]), 's_axis': list(basis_s[1]),

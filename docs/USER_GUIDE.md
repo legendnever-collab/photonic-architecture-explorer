@@ -134,7 +134,7 @@ Ferrule이면 Fiber 지름을 1250 µm로, Chip 크기를 알면 직육면체로
 | Fail | 입력·Geometry·Model Domain에서 막혔다. 사유, 임계값, 다음 단계를 함께 본다. 물리적 불가능의 증명은 아니다 |
 | Invalid | 입력 문서 오류. 왼쪽 패널에 항목별 경로가 표시된다 |
 | η | Scalar Paraxial Normalized Mode Overlap. Total Coupling이 아니다 |
-| 비근축 η | 같은 처방의 비근축 Scalar Overlap(각스펙트럼 + 실제 곡면 광선). 모서리 회절·편광·Fresnel 계수 제외. Total Coupling이 아니다 |
+| 비근축 η | 같은 처방의 비근축 Scalar Overlap(각스펙트럼 + 실제 곡면 광선). 모서리 회절·편광·Fresnel 계수 제외. Total Coupling이 아니다. **범위 밖**: 곡면 반사면이 Waist에서 10 z_R 안이라 광선 검산이 크게 낮게 나오는 경우(P12). 근축 η를 쓰고 곡면 보정은 하지 않는다. 반사면 하나 Family는 이 경우 Physical Optics(Kirchhoff) 값을 낸다 |
 | 보정 곡면 η | 3·4차 Sag로 Coma를 보정한 곡면의 비근축 η. 제작 공차·표면 오차는 넣지 않음 |
 | 3w·\|κ\| | 반사면 곡률 대비 Beam 크기 Guard(한계 0.15). 한계에 가까울수록 모델 여유가 작다 |
 | 정렬 민감도 [dB] | 반사면 하나씩 ±5 µm 이동 또는 ±1 mrad 기울였을 때 Target에서의 최악 Gaussian 손실(주광선 Pointing만 반영). 탐색은 이 검사가 Guard 안에서 돌도록 입사각 1° 여유, 반사면 가림 여유(10 µm + 2 %)를 둔다 |
@@ -144,6 +144,17 @@ Ferrule이면 Fiber 지름을 1250 µm로, Chip 크기를 알면 직육면체로
 | Family 비교 | 두 Family 이상을 계산했을 때 나온다. 최고 η가 가장 높은 Family를 고르되 0.01 이내면 소자가 적은 쪽. 정렬 공차는 규칙에 넣지 않으니 표에서 함께 본다. 왼쪽 "공간·제작 제약"의 Lens Family 선택(자동/항상 비교/사용 안 함)으로 바꾼다 |
 | 최소 R [mm] | 두 반사면 중 가장 강한 곡률의 곡률반경. 클수록 제작이 쉽다 |
 | 통과 최소 MFD | 이 파장·매질에서 발산각 Guard(0.1 rad)를 통과하는 최소 Waist MFD(1310 nm 공기 중 약 8.34 µm) |
+
+**Mode Profile 변화 카드 (P12).** 선택한 후보의 Mode가 광학계를 지나며 어떻게 바뀌는지 한 카드에 모았다. "한 창에서 크게 보기"를 누르면
+같은 내용이 화면 전체 창으로 열린다(Esc로 닫기).
+
+| 부분 | 보이는 것 | 읽는 법 |
+|---|---|---|
+| 위치별 Mode 그림 | Source Port Mode → 반사면·Lens 면·매질 경계 직전/직후 → Target 직전 도착 Beam → Target Port Mode. 세기 분포와 1/e² 타원(빨강), MFD(t × s), 파면(평면·발산·수렴과 곡률 반경) | 반사면·Lens는 크기는 그대로 두고 파면 곡률을 바꾼다. 그림마다 창 크기가 달라 아래 ± 값을 함께 본다 |
+| Beam 반경 w(t·s) | 광경로를 따른 t축(실선)·s축(점선) 1/e² 반경, 소자 위치 세로선 | 두 선이 벌어지면 비점수차(타원 Beam)다 |
+| Target 직전 비교 | 도착 Beam(점선)과 Target Mode(실선)의 축별 세기 단면을 같은 척도로 | Coupling efficiency를 정하는 두 Mode. 폭이 다르면 크기 불일치, 같아도 파면 곡률이 다르면 손실이 남는다 |
+| 분해 표 | 축별 크기 η·곡률 η·축 η, Gaussian 추정 η, 엔진 근축 η, 최종 Mode η(검산 방법), Total dB | 크기·곡률 중 어느 쪽이 손실을 만드는지 본다. 최종 η가 근축보다 낮으면 그 차이는 수차·근접장 효과다 |
+| 결과 설명 | 위 내용을 한국어 문장으로 | 보고서(HTML)에도 같은 표와 설명이 들어간다 |
 
 ## 근접 Lens·배열·손실·Field (P6a~P11)
 
@@ -155,11 +166,13 @@ Ferrule이면 Fiber 지름을 1250 µm로, Chip 크기를 알면 직육면체로
 | Lens 재료 지정 (P11) | "Lens 재료 굴절률"(비우면 자동) | 근접 Lens 표의 재료 열 | 문헌·실제 Resist 굴절률로 설계할 때. JSON에서는 `material_label`·`material_source`로 이름·출처도 남긴다 |
 | 위치 오차 (P8) | `array.position_errors`(JSON) | 정렬 공차, 채널 지도 | 채널·Lens·Target 위치 오차 Monte Carlo의 p90 손실과 오차별 기여 |
 | 손실·Total Coupling (P9) | 손실 설정: Lens·Glass 코팅(무코팅/AR), 반사면 재료, Port 끝면(Fiber 포함/제외, JSON에서는 Port별 굴절률), 흡수 | 손실·Total Coupling (P9), 후보 표 Total 열 | Mode η × Fresnel × 반사 × 끝면 × 흡수 = Total. 편광별 값과 PDL |
+| Port 내부 손실 (P12) | "Source/Target Port 내부 손실 [dB]"과 출처(JSON에서는 편광별 `db_s`·`db_t`도) | 손실 분해표의 "Port 내부(입력값)" | Edge coupler·Taper 전이처럼 엔진이 계산하지 않는 손실을 문헌·측정값으로 더한다 |
+| Lens 형상 공차 (P12) | "Lens 형상 공차": 곡률 %, Conic, 두께·높이 µm, 형상 오차 PV µm, 등방 수축 % | Lens 형상 공차 카드, 보고서 | 선택한 근접 Lens 후보의 Lens 형상을 바꿔 Field 검산을 다시 돌린 결과. 공차 끝 손실, 항목별 ±1 dB 허용치("≥"는 그 값까지 확인했거나 그 이상에서 Lens 형상이 깨진다는 뜻), 모든 항목 동시 Monte Carlo |
 | Family 순위 기준 (P11) | "Family 순위 기준": Mode η / Total Coupling | Family 비교의 선택 이유 | Total Coupling으로 고르면 무코팅 고굴절률 Lens(예: Silicon)처럼 Fresnel 손실이 큰 구조가 뒤로 간다 |
 | Sampled Field·Grating (P10) | Design Document JSON의 Port `field`(Sampled 복소 배열 또는 Grating 주기·n_eff·감쇠 길이)를 "열기"로 불러옴 | Port Field·Grating (P10), 손실의 Field 성분 항목 | Field는 최적 Overlap Gaussian으로 설계하고, Gaussian 성분(%)을 손실에 넣는다 |
 
-**문헌 비교 시나리오.** L1-FaML(Xu 2023)·L2-Facet(Dietrich 2018)은 3D 프린트 Lens 실측과 엔진 예측을 비교하는 예제다. 엔진 예측은 실측보다
-0.3~1.0 dB 낮게(좋게) 나온다. 차이는 Edge coupler 내부 전이, 인쇄 형상 오차, 정렬처럼 모델 밖 항목이다([VALIDATION](VALIDATION.md)).
+**문헌 비교 시나리오.** L1-FaML(Xu 2023)·L2-Facet(Dietrich 2018)은 3D 프린트 Lens, L3-Mirror·L4-VCSEL(Dietrich 2018, P12)은 3D 프린트 TIR 반사면 실측과 엔진 예측을 비교하는 예제다. 엔진 예측은 실측보다
+0.2~1.0 dB 낮게(좋게) 나온다. 차이는 Edge coupler 내부 전이, 인쇄 형상 오차, 정렬처럼 모델 밖 항목이다([VALIDATION](VALIDATION.md)).
 실제 제품 손실을 예측할 때는 이 항목을 따로 더한다.
 
 **계산 시간.** 대부분의 시나리오는 1분 안에 끝난다. 제조 방식 7종 비교와 근접 Lens 배열은 Lens 형태·쌍마다 Field 검산을 하므로 오래 걸린다.

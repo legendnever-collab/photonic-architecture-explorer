@@ -92,7 +92,7 @@ def max_sag(poly, half_aperture):
     return float(abs(value).max())
 
 
-def correct(args, mirrors, footprints, wavelength, prefix=(), suffix=()):
+def correct(args, mirrors, footprints, wavelength, prefix=(), suffix=(), domain_test=True):
     """Coma-correcting sag terms for both reflectors.
 
     `args` are nonparaxial.check's leading arguments (both modes and Ports, k, half angle) without the
@@ -100,6 +100,10 @@ def correct(args, mirrors, footprints, wavelength, prefix=(), suffix=()):
     `prefix`/`suffix` are fixed refracting surfaces before and after the reflectors (lens family).
     Returns the polynomial terms, the exact non-paraxial check with them and the fit history.
     """
+    domain = nonparaxial.debye_domain(args[0], args[2], args[4], args[6], [*prefix, *mirrors, *suffix]) if domain_test else None
+    if domain is not None and domain[0] < nonparaxial.DEBYE_MIN_RAYLEIGH:   # P12: the fit target is the ray check
+        raise DomainError(f'a powered element is {domain[0]:.1f} Rayleigh ranges from the {domain[1]} waist: '
+                          'outside the ray (Debye) check, no coma correction')
     def with_poly(poly):
         return [*prefix, *(nonparaxial.mirror_tuple(m[0], m[1], m[3], (m[4], m[5]), (m[6], m[7]), p)
                            for m, p in zip(mirrors, poly)), *suffix]
@@ -310,8 +314,8 @@ def correct_candidate(candidate, engine_document, constraints=None):
         first = np.cross(axis, mirror.normal)
         violation = violation or surface_violation(ports, constraints, surface_points(
             mirror.vertex, mirror.normal, first / np.linalg.norm(first), axis, mirror.curvatures, mirror.half_aperture, poly))
-    return {'status': check['status'], 'constraint': violation, 'normalized_mode_overlap': check['normalized_mode_overlap'],
-            'grid_change': check['grid_change'], 'clipped_power_fraction': check['clipped_power_fraction'],
+    return {'status': check['status'], 'constraint': violation, 'normalized_mode_overlap': check.get('normalized_mode_overlap'),
+            'grid_change': check.get('grid_change'), 'clipped_power_fraction': check.get('clipped_power_fraction'),
             'reflectors': result['reflectors'], 'fit_history': result['history'], 'pose': result['pose'],
             'surface': ('h = ½(κ1 u² + κ2 v²) + Σ c·u^m·v^n (m + n = 3, 4) in each reflector\'s principal axes '
                         '(u along t_axis, v along s_axis of the scene); coefficients in SI units (m^(1−m−n))'),

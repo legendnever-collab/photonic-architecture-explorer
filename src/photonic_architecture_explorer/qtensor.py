@@ -603,6 +603,7 @@ def tensor_scene(ports, mirrors, lengths, run, k):
             samples.append({'segment': j, 'distance_mm': (travelled + z) * 1e3,
                             'point_mm': _mm(add(start, mul(tuple(direction), z))),
                             'radius_t_um': et * 1e6, 'radius_s_um': es * 1e6,
+                            'curvature_ts_per_m': [float(q[0, 0].real), float(q[1, 1].real)],
                             'ellipse': {'major_um': major * 1e6, 'minor_um': minor * 1e6, 'angle_rad': angle}})
         travelled += length
     records = []

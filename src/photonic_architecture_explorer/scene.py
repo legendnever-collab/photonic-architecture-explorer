@@ -86,10 +86,11 @@ def candidate_scene(prescription):
                          's_axis': list(sagittal)})
         for k in range(BEAM_SAMPLES_PER_SEGMENT + 1):
             z = length * k / BEAM_SAMPLES_PER_SEGMENT
-            radii = [p['radius_m'] for p in beam.propagate(z).parameters()]
+            params = beam.propagate(z).parameters()
             samples.append({'segment': j, 'distance_mm': (travelled + z) * 1e3,
                             'point_mm': _mm(add(start, mul(direction, z))),
-                            'radius_t_um': radii[0] * 1e6, 'radius_s_um': radii[1] * 1e6})
+                            'radius_t_um': params[0]['radius_m'] * 1e6, 'radius_s_um': params[1]['radius_m'] * 1e6,
+                            'curvature_ts_per_m': [params[0]['curvature_per_m'], params[1]['curvature_per_m']]})
         beam = beam.propagate(length)
         travelled += length
         if j < len(mirrors):
@@ -146,9 +147,11 @@ def extend_with_crossing(scene, crossing, original, arrival_q_in_block=None):
     samples = []
     for k in range(BEAM_SAMPLES_PER_SEGMENT + 1):
         z = length * k / BEAM_SAMPLES_PER_SEGMENT
-        radii = [p['radius_m'] for p in beam.propagate(z).parameters()]
+        params = beam.propagate(z).parameters()
         samples.append({'segment': 0, 'distance_mm': (offset + z) * 1e3, 'point_mm': _mm(add(start, mul(d, z))),
-                        'radius_t_um': radii[0] * 1e6, 'radius_s_um': radii[1] * 1e6, 'medium': 'ambient'})
+                        'radius_t_um': params[0]['radius_m'] * 1e6, 'radius_s_um': params[1]['radius_m'] * 1e6,
+                        'curvature_ts_per_m': [params[0]['curvature_per_m'], params[1]['curvature_per_m']],
+                        'medium': 'ambient'})
     segment = {'start_mm': _mm(start), 'end_mm': _mm(add(start, mul(d, length))), 'length_mm': length * 1e3,
                'direction': list(d), 't_axis': t, 's_axis': list(s), 'medium': 'ambient'}
     path, relay = scene['path'], scene['beam']['samples']

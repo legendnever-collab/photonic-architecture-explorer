@@ -231,6 +231,23 @@ def evaluate(ports, constraints, a, c, p2, lam_n):
     return out
 
 
+def _search_row(ports, constraints, a, values, us, vs, e1, e2, lam_n):
+    """Routes with the first mirror a from the Source, over all c and middle-mirror positions; the rejection
+    counts in their order of first appearance."""
+    s, t = ports.source, ports.target
+    REJECTS.clear()
+    found = []
+    for c in values:
+        m1, m3 = add(s.position, mul(s.direction, a)), sub(t.position, mul(t.direction, c))
+        delta = sub(m3, m1)
+        # rectangular corners first (clean U and Z routes), then the in-plane grid
+        corners = [add(m1, mul(e1, dot(delta, e1))), add(m1, mul(e2, dot(delta, e2)))]
+        grid = [add(s.position, add(mul(e1, float(uu)), mul(e2, float(vv)))) for uu in us for vv in vs]
+        for p2 in corners + grid:
+            found += evaluate(ports, constraints, a, c, p2, lam_n)
+    return found, list(REJECTS.items())
+
+
 def search(ports, constraints, lam_n):
     s, t = ports.source, ports.target
     n = plane(ports)
@@ -247,16 +264,16 @@ def search(ports, constraints, lam_n):
     us = np.linspace(min(u) - pad, max(u) + pad, GRID_M2)
     vs = np.linspace(min(v) - pad, max(v) + pad, GRID_M2)
     values = [0.05 * scale * (60.0) ** (i / (GRID_AC - 1)) for i in range(GRID_AC)]  # 0.05–3 × separation
-    found = []
-    for a in values:
-        for c in values:
-            m1, m3 = add(s.position, mul(s.direction, a)), sub(t.position, mul(t.direction, c))
-            delta = sub(m3, m1)
-            # rectangular corners first (clean U and Z routes), then the in-plane grid
-            corners = [add(m1, mul(e1, dot(delta, e1))), add(m1, mul(e2, dot(delta, e2)))]
-            grid = [add(s.position, add(mul(e1, float(uu)), mul(e2, float(vv)))) for uu in us for vv in vs]
-            for p2 in corners + grid:
-                found += evaluate(ports, constraints, a, c, p2, lam_n)
+    # P12: one worker job per Source distance a (rows are independent); found routes and rejection counts are
+    # merged in row order, as the nested loop produced them
+    from . import parallel
+    found, rejects = [], Counter()
+    for row, counts in parallel.pmap(_search_row, [(ports, constraints, a, values, us, vs, e1, e2, lam_n) for a in values]):
+        found += row
+        for reason, k in counts:
+            rejects[reason] += k
+    REJECTS.clear()
+    REJECTS.update(rejects)
     if not found:
         top = f'; most rejected: {REJECTS.most_common(1)[0][0]}' if REJECTS else ''
         return [], f'no exact three-reflector relay inside the guards and constraints on the searched grid{top}'
@@ -295,7 +312,8 @@ def record(ports, pick, rank, tolerances=None, nonparaxial_check=True):
         for kk in range(25):
             z = length * kk / 24
             samples.append({'segment': j, 'distance_mm': (travelled + z) * 1e3, 'point_mm': list((start + direction * z) * 1e3),
-                            'radius_t_um': _radius(q[0] + z, lam_n) * 1e6, 'radius_s_um': _radius(q[1] + z, lam_n) * 1e6})
+                            'radius_t_um': _radius(q[0] + z, lam_n) * 1e6, 'radius_s_um': _radius(q[1] + z, lam_n) * 1e6,
+                            'curvature_ts_per_m': [(1 / (q[0] + z)).real, (1 / (q[1] + z)).real]})
         travelled += length
         if j < 3:
             for axis in (0, 1):
