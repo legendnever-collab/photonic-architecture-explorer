@@ -24,7 +24,7 @@ from . import api
 from .design_document import SCHEMA
 from .presets import load_presets
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 MAX_BODY = 2 * 1024 * 1024
 MAX_EXPORT_BODY = 16 * 1024 * 1024  # P5 export carries the document and the full result
 PACKAGE = resources.files(__package__)
