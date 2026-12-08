@@ -58,6 +58,29 @@ def glass_doc(scenario, title, wavelength, glass, thickness, source_preset, targ
                              'index_source': {'provenance': provenance, 'source': citation}}}
 
 
+def package_doc(scenario, title):
+    """P13: S2a-1550-glass built with the usability tools: a fused-silica Substrate of finite size (material library),
+    an FAU block holding the fiber (Source attached to its bottom face) and a lid as a keep-out."""
+    from photonic_architecture_explorer.materials import index_at
+    base = glass_doc(scenario, title, 1550.0, 'silica-1550', 2.0, 'smf28-ultra-1550', 'desmet-fldw-1550', 0.5,
+                     'Synthetic package around S2a-1550-glass: fused-silica Substrate 4 × 3 × 2 mm (centre x = 1 mm), FAU '
+                     'block 1.0 × 2.0 × 1.5 mm holding the SMF 0.1 mm above the Substrate, lid 1 × 1 × 0.4 mm above the '
+                     'guide end (all assumed).')
+    n, _ = index_at('fused_silica', 1550.0)
+    base['medium_block'].update({'material': 'fused_silica', 'index': round(n, 6), 'surface_point_mm': [1.0, 0.0, 0.0],
+                                 'size_mm': [4.0, 3.0], 'label': 'Fused silica',
+                                 'index_source': {'provenance': 'measured', 'source': 'Fused silica: I. H. Malitson, J. Opt. Soc. Am. 55, 1205 (1965)'}})
+    base['bodies'] = [
+        {'id': 'fau-1', 'label': 'FAU block', 'kind': 'box', 'center_mm': [0.0, 0.0, 0.85], 'size_mm': [1.0, 2.0, 1.5],
+         'material': 'fused_silica', 'role': 'keepout'},
+        {'id': 'lid-1', 'label': 'Lid', 'kind': 'box', 'center_mm': [2.0, 0.0, 0.6], 'size_mm': [1.0, 1.0, 0.4],
+         'material': 'n_bk7', 'role': 'keepout'},
+    ]
+    base['ports']['source']['attach'] = {'body': 'fau-1', 'face': '-z', 'u_mm': 0.0, 'v_mm': 0.0, 'standoff_um': 0.0,
+                                         'direction': 'out'}
+    return base
+
+
 def port(preset, position, direction, sagittal=Y, label=None):
     item = port_from_preset(preset, position_mm=position, direction=direction, sagittal_axis=sagittal,
                             t_is='vertical', placement_source=PLACEMENT)
@@ -415,6 +438,11 @@ SCENARIOS = [
      'Literature case 4: one printed mirror above a VCSEL, measured 1.1 dB (P12)',
      literature_mirror_vcsel('L4-VCSEL', 'L4 · Literature: printed TIR mirror, VCSEL → SMF (Dietrich et al. 2018)'),
      {'status': 'Computed', 'min_candidates': 1, 'family': 'single_reflector', 'target': {'status': 'Computed', 'phase': 'P12'}}),
+    # P13: a package built with the usability tools (finite Substrate, bodies, a Port attached to a face)
+    ('U1-Package', 'U1 · 조작 예제: Substrate 4×3 mm + FAU block + Lid (S2a-1550 구성)', 'U1-Package.json',
+     'S2a-1550-glass with a finite Substrate, an FAU block holding the fiber and a lid keep-out (P13)',
+     package_doc('U1-Package', 'U1 · Package example: finite Substrate, FAU block, lid (S2a-1550-glass geometry)'),
+     {'status': 'Computed', 'min_candidates': 3, 'family': 'exact', 'target': {'status': 'Computed', 'phase': 'P13'}}),
     # P10: a grating-coupler Target behind a fold mirror (Case B) and a sampled-field Target (Case A)
     ('S10-B', 'S10-B · Case B Fold: 유리 WG → Cavity Lens → 반사면 → PIC Grating', 'S10-B.json',
      'Grating coupler Port and a plane fold mirror in the close-lens family (P10)',

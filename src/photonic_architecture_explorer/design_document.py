@@ -104,6 +104,7 @@ def validate_document(document):
     issues += validate_array(document.get('array'))
     issues += validate_lens_design(document.get('lens_design'))
     issues += validate_losses(document.get('losses'))
+    issues += validate_bodies(document.get('bodies'))
     return issues
 
 
@@ -163,7 +164,7 @@ def validate_losses(losses):
 
 
 LENS_DESIGN_KEYS = {'max_diameter_um', 'max_thickness_um', 'aperture_margin', 'fill', 'forms', 'fabrication',
-                    'material_index', 'material_label', 'material_source', 'shape_tolerances'}
+                    'material_index', 'material_label', 'material_source', 'shape_tolerances', 'material'}
 SHAPE_TOLERANCE_LIMITS = {'radius_pct': (0, 20), 'conic': (0, 2), 'vertex_um': (0, 50), 'form_pv_um': (0, 10),
                           'shrinkage_pct': (0, 20), 'samples': (10, 2000)}
 LENS_FORMS = ('singlet', 'surface', 'bonded', 'grin', 'none')
@@ -340,7 +341,8 @@ def validate_block(document, ports):
         return issues
     if not isinstance(block, dict):
         return issues + [{'path': 'medium_block', 'message': 'object가 필요합니다'}]
-    unknown = set(block) - {'label', 'index', 'surface_point_mm', 'surface_normal', 'thickness_mm', 'index_source'}
+    unknown = set(block) - {'label', 'index', 'surface_point_mm', 'surface_normal', 'thickness_mm', 'index_source',
+                            'size_mm', 'material'}
     if unknown:
         issues.append({'path': 'medium_block', 'message': f'알 수 없는 항목: {", ".join(sorted(unknown))}'})
     index, ambient = block.get('index'), document.get('ambient_index')
@@ -351,6 +353,12 @@ def validate_block(document, ports):
     thickness = block.get('thickness_mm')
     if thickness is not None and (not _finite(thickness) or thickness <= 0):
         issues.append({'path': 'medium_block.thickness_mm', 'message': '양수 또는 null이 필요합니다'})
+    size = block.get('size_mm')   # P13: lateral size of the top face, centred on surface_point_mm (block_axes)
+    if size is not None and not (isinstance(size, list) and len(size) == 2 and all(_finite(v) and v > 0 for v in size)):
+        issues.append({'path': 'medium_block.size_mm', 'message': '양수 2개 [가로, 세로] 또는 null이 필요합니다'})
+        size = None
+    if block.get('material') is not None and not isinstance(block.get('material'), str):
+        issues.append({'path': 'medium_block.material', 'message': '재질 id 문자열이 필요합니다'})
     source = block.get('index_source')
     if source is not None and (not isinstance(source, dict) or source.get('provenance') not in PROVENANCE - {'unprovided'}
                                or not isinstance(source.get('source'), str)):
@@ -365,7 +373,100 @@ def validate_block(document, ports):
             inside = depth > 0 and (thickness is None or depth <= thickness + 1e-9)
             if not on_surface and (medium == 'block') != inside:
                 issues.append({'path': f'ports.{name}.medium', 'message': 'Port 위치가 선언한 매질 쪽에 있지 않습니다'})
+            if size and medium == 'block' and not lateral_inside(block, position, 1e-6):
+                issues.append({'path': f'ports.{name}.position_mm', 'message': 'Port가 Substrate 가로·세로 범위 밖에 있습니다'})
     return issues
+
+
+def block_axes(normal):
+    """In-plane axes (u, v) of a block top face: world axes for an axis normal (±Z: X, Y; ±X: Y, Z; ±Y: X, Z),
+    else u = normal × Z (or × X) normalised and v = normal × u. Shared with the browser (frontend/src/bodies.ts)."""
+    n = _norm3(normal)
+    a = [abs(c) for c in n]
+    if a[2] > 1 - 1e-12:
+        return (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+    if a[0] > 1 - 1e-12:
+        return (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+    if a[1] > 1 - 1e-12:
+        return (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)
+    ref = (0.0, 0.0, 1.0) if a[2] < 0.9 else (1.0, 0.0, 0.0)
+    u = _norm3((n[1] * ref[2] - n[2] * ref[1], n[2] * ref[0] - n[0] * ref[2], n[0] * ref[1] - n[1] * ref[0]))
+    v = (n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0])
+    return u, v
+
+
+def lateral_inside(block, point_mm, margin_mm=0.0):
+    """True when a point lies within the lateral size of the block (no size: always)."""
+    size = block.get('size_mm')
+    if not size:
+        return True
+    u, v = block_axes(block['surface_normal'])
+    d = [p - q for p, q in zip(point_mm, block['surface_point_mm'])]
+    return all(abs(sum(a * b for a, b in zip(d, axis))) <= half + margin_mm for axis, half in ((u, size[0] / 2), (v, size[1] / 2)))
+
+
+PACKAGE_BODY_KEYS = {'id', 'label', 'kind', 'center_mm', 'size_mm', 'axis', 'material', 'role', 'hidden', 'locked', 'color'}
+PACKAGE_BODY_KINDS = ('box', 'cylinder')
+PACKAGE_BODY_ROLES = ('keepout', 'reference')
+
+
+def validate_bodies(bodies):
+    """P13: package bodies (PIC chip, FAU block, fibre, lid …): axis-aligned boxes or cylinders along X/Y/Z.
+    Role 'keepout' bodies become keep-outs for the design (a body holding a Port is that Port's own body and is not
+    a keep-out); 'reference' bodies are drawn only."""
+    if bodies is None:
+        return []
+    if not isinstance(bodies, list):
+        return [{'path': 'bodies', 'message': '목록이 필요합니다'}]
+    issues, ids = [], set()
+    for i, body in enumerate(bodies):
+        path = f'bodies[{i}]'
+        if not isinstance(body, dict):
+            issues.append({'path': path, 'message': 'object가 필요합니다'})
+            continue
+        unknown = set(body) - PACKAGE_BODY_KEYS
+        if unknown:
+            issues.append({'path': path, 'message': f'알 수 없는 항목: {", ".join(sorted(unknown))}'})
+        if not isinstance(body.get('id'), str) or not body['id'] or body['id'] in ids:
+            issues.append({'path': f'{path}.id', 'message': '겹치지 않는 id 문자열이 필요합니다'})
+        else:
+            ids.add(body['id'])
+        if body.get('kind') not in PACKAGE_BODY_KINDS:
+            issues.append({'path': f'{path}.kind', 'message': '"box" 또는 "cylinder"가 필요합니다'})
+        if body.get('role', 'keepout') not in PACKAGE_BODY_ROLES:
+            issues.append({'path': f'{path}.role', 'message': '"keepout" 또는 "reference"가 필요합니다'})
+        _vector(issues, body, 'center_mm', 3, path)
+        _vector(issues, body, 'size_mm', 3, path, positive=True)
+        if body.get('kind') == 'cylinder' and body.get('axis') not in ('x', 'y', 'z'):
+            issues.append({'path': f'{path}.axis', 'message': '원기둥 축 "x", "y", "z" 중 하나가 필요합니다'})
+    return issues
+
+
+def body_box(body):
+    """Axis-aligned bounds (mm) of a body: a box as given; a cylinder (size = [diameter, diameter, length] in its
+    own axes) by its bounding box."""
+    c, size = body['center_mm'], list(body['size_mm'])
+    if body['kind'] == 'cylinder':
+        d, length = size[0], size[2]
+        axis = 'xyz'.index(body['axis'])
+        size = [d, d, d]
+        size[axis] = length
+    return {'min': [c[i] - size[i] / 2 for i in range(3)], 'max': [c[i] + size[i] / 2 for i in range(3)]}
+
+
+def body_keepouts(document):
+    """Keep-out boxes from role 'keepout' bodies; a body that holds a Port (within 1 µm) is left out."""
+    out = []
+    ports = [p.get('position_mm') for p in (document.get('ports') or {}).values() if isinstance(p, dict)]
+    for body in document.get('bodies') or []:
+        if body.get('role', 'keepout') != 'keepout':
+            continue
+        box = body_box(body)
+        holds = any(isinstance(p, list) and all(lo - 1e-3 <= x <= hi + 1e-3 for x, lo, hi in zip(p, box['min'], box['max']))
+                    for p in ports)
+        if not holds:
+            out.append({**box, 'label': body.get('label') or body['id']})
+    return out
 
 
 def block_of(document):
@@ -520,7 +621,7 @@ def search_constraints(document):
     from .search import Constraints
     c = document.get('constraints') or {}
     box = lambda b: (tuple(v * 1e-3 for v in b['min']), tuple(v * 1e-3 for v in b['max']))  # noqa: E731
-    keepouts = c.get('keepouts_mm', [])
+    keepouts = c.get('keepouts_mm', []) + body_keepouts(document)   # P13: package bodies as keep-outs
     roc = c.get('min_radius_of_curvature_mm')
     return Constraints(port_halfspace=c.get('port_body_halfspace', True), bodies=port_bodies(document),
                        envelope=box(c['envelope_mm']) if c.get('envelope_mm') else None,
@@ -533,7 +634,8 @@ def search_constraints(document):
 
 def _package(document):
     """Envelope/keep-outs also go to the engine's own package check, so it re-verifies them independently."""
-    c = document.get('constraints') or {}
+    c = dict(document.get('constraints') or {})
+    c['keepouts_mm'] = c.get('keepouts_mm', []) + body_keepouts(document)
     if not c.get('envelope_mm') and not c.get('keepouts_mm'):
         return None
     ev = {'provenance': 'assumed', 'source': c.get('source') or 'User package constraints in the Design Document'}

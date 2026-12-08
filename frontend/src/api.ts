@@ -1,4 +1,5 @@
-import type { DesignDocument, Preset, Result, ScenarioEntry, WhatIfResult } from './types';
+import type { Material } from './matlib';
+import type { DesignDocument, Evaluation, JobStatus, Preset, Result, ScenarioEntry, Vec3, WhatIfResult } from './types';
 
 async function json<T>(response: Response): Promise<T> {
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
@@ -23,10 +24,22 @@ export const api = {
     const name = /filename="([^"]+)"/.exec(disposition)?.[1] || 'design_P5.zip';
     return { name, blob: await response.blob() };
   },
+  /** P13 material library, design jobs (progress, cancel) and the edit/evaluate tool. */
+  materials: async () => (await json<{ materials: Material[] }>(await fetch('api/materials'))).materials,
+  designStart: async (doc: DesignDocument) => postJson<JobStatus>('api/design/start', doc),
+  designStatus: async (job: string) => json<JobStatus>(await fetch(`api/design/status?job=${encodeURIComponent(job)}`)),
+  designCancel: async (job: string) => postJson<{ cancelled: boolean }>('api/design/cancel', { job }),
+  evaluate: async (document: DesignDocument, candidateId: string,
+    moves: { body: string; translation_um: Vec3; rotation_mrad: [number, number] }[], compensator: string | null) =>
+    postJson<Evaluation>('api/evaluate', { document, candidate_id: candidateId, moves, compensator }),
   whatif: async (doc: DesignDocument) => json<WhatIfResult>(await fetch('api/whatif', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(doc) })),
 };
 
 async function post(path: string, doc: DesignDocument): Promise<Result> {
   return json<Result>(await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(doc) }));
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  return json<T>(await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
 }

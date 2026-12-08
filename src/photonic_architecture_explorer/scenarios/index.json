@@ -435,6 +435,21 @@
       }
     },
     {
+      "id": "U1-Package",
+      "title": "U1 · 조작 예제: Substrate 4×3 mm + FAU block + Lid (S2a-1550 구성)",
+      "file": "U1-Package.json",
+      "decision": "S2a-1550-glass with a finite Substrate, an FAU block holding the fiber and a lid keep-out (P13)",
+      "expect": {
+        "status": "Computed",
+        "min_candidates": 3,
+        "family": "exact",
+        "target": {
+          "status": "Computed",
+          "phase": "P13"
+        }
+      }
+    },
+    {
       "id": "S10-B",
       "title": "S10-B · Case B Fold: 유리 WG → Cavity Lens → 반사면 → PIC Grating",
       "file": "S10-B.json",

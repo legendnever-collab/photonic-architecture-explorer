@@ -1,0 +1,161 @@
+{
+  "schema": "pae.design/1",
+  "title": "U1 · Package example: finite Substrate, FAU block, lid (S2a-1550-glass geometry)",
+  "scenario": "U1-Package",
+  "description": "Synthetic package around S2a-1550-glass: fused-silica Substrate 4 × 3 × 2 mm (centre x = 1 mm), FAU block 1.0 × 2.0 × 1.5 mm holding the SMF 0.1 mm above the Substrate, lid 1 × 1 × 0.4 mm above the guide end (all assumed).",
+  "wavelength_nm": 1550.0,
+  "ambient_index": 1.0,
+  "ports": {
+    "source": {
+      "label": "Corning SMF-28 Ultra · 1550 nm",
+      "preset": "smf28-ultra-1550",
+      "position_mm": [
+        0,
+        0,
+        0.1
+      ],
+      "direction": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        10.4,
+        10.4
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "measured",
+          "source": "Corning Incorporated, Corning SMF-28 Ultra Optical Fiber, Product Information PI1424 · PI1424, Optical Specifications, p. 1 · t=vertical axis (Circular scalar MFD)"
+        },
+        "phase": {
+          "provenance": "assumed",
+          "source": "Flat phase (1/R = 0) at the external reference plane is an assumption; the source reports intensity only"
+        }
+      },
+      "attach": {
+        "body": "fau-1",
+        "face": "-z",
+        "u_mm": 0.0,
+        "v_mm": 0.0,
+        "standoff_um": 0.0,
+        "direction": "out"
+      }
+    },
+    "target": {
+      "label": "Desmet FLDW · fused silica",
+      "preset": "desmet-fldw-1550",
+      "position_mm": [
+        2.0,
+        0,
+        -0.5
+      ],
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "sagittal_axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "mfd_um": [
+        12.1,
+        12.8
+      ],
+      "wavefront_curvature_per_m": [
+        0.0,
+        0.0
+      ],
+      "evidence": {
+        "placement": {
+          "provenance": "synthetic",
+          "source": "Synthetic scenario placement (not a package drawing)"
+        },
+        "mode": {
+          "provenance": "measured",
+          "source": "Andres Desmet et al., Laser Written Glass Interposer for Fiber Coupling to Silicon Photonic Integrated Circuits, IEEE Photonics Journal 13(1), 2021, 2400112 · §3.1, Fig. 5(b) · t=vertical axis (Published lateral/vertical axes)"
+        },
+        "phase": {
+          "provenance": "assumed",
+          "source": "Flat phase (1/R = 0) at the external reference plane is an assumption; the source reports intensity only"
+        }
+      },
+      "medium": "block"
+    }
+  },
+  "medium_block": {
+    "label": "Fused silica",
+    "index": 1.444024,
+    "surface_point_mm": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "surface_normal": [
+      0.0,
+      0.0,
+      1.0
+    ],
+    "thickness_mm": 2.0,
+    "index_source": {
+      "provenance": "measured",
+      "source": "Fused silica: I. H. Malitson, J. Opt. Soc. Am. 55, 1205 (1965)"
+    },
+    "material": "fused_silica",
+    "size_mm": [
+      4.0,
+      3.0
+    ]
+  },
+  "bodies": [
+    {
+      "id": "fau-1",
+      "label": "FAU block",
+      "kind": "box",
+      "center_mm": [
+        0.0,
+        0.0,
+        0.85
+      ],
+      "size_mm": [
+        1.0,
+        2.0,
+        1.5
+      ],
+      "material": "fused_silica",
+      "role": "keepout"
+    },
+    {
+      "id": "lid-1",
+      "label": "Lid",
+      "kind": "box",
+      "center_mm": [
+        2.0,
+        0.0,
+        0.6
+      ],
+      "size_mm": [
+        1.0,
+        1.0,
+        0.4
+      ],
+      "material": "n_bk7",
+      "role": "keepout"
+    }
+  ]
+}

@@ -86,12 +86,27 @@ def pmap(func, jobs):
     """[func(*job) for job in jobs], in worker processes when that can help. func must be a module-level function
     that returns its errors as values (an exception raised inside a worker is re-raised here)."""
     global _BROKEN
+    from . import progress   # P13: progress counts and cancellation of a running design
     jobs = list(jobs)
+    progress.add_work(len(jobs))
     if len(jobs) <= 1 or not active():
-        return [func(*job) for job in jobs]
+        out = []
+        for job in jobs:
+            out.append(func(*job))
+            progress.work_done()
+        return out
     try:
         futures = [_pool().submit(func, *job) for job in jobs]
-        return [f.result() for f in futures]
+        out = []
+        try:
+            for f in futures:
+                out.append(f.result())
+                progress.work_done()
+        except progress.Cancelled:
+            for f in futures:
+                f.cancel()
+            raise
+        return out
     except (cf.process.BrokenProcessPool, pickle.PicklingError, AttributeError, OSError, RuntimeError, TypeError):
         # the pool cannot run here (no spawn, an unpicklable argument, a worker killed): fall back for good
         _BROKEN = True

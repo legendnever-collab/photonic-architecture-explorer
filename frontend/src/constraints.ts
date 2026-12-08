@@ -1,5 +1,6 @@
 import { clone, type Store } from './state';
 import type { ArraySpec, BodyKind, BoxMm, Constraints, LensDesignSpec, LossOptions, PortBodySpec, PositionErrorKey, ShapeToleranceKey, SubstrateSpec, ToleranceKey, Vec3 } from './types';
+import { quantityInput, type Unit } from './units';
 import { el } from './util';
 
 /** Constraint card: they can only tighten the frozen guards (incidence ≤ 70°). */
@@ -14,7 +15,7 @@ export function constraintsCard(store: Store, rerender: () => void) {
     store.set({ doc: next });
     rerender();
   };
-  const card = el('section', { class: 'card', 'data-card': 'constraints' }, el('h3', {}, '공간·제작 제약'));
+  const card = el('section', { class: 'card', 'data-card': 'constraints', 'data-step': '3', 'data-advanced': '' }, el('h3', {}, '공간·제작 제약'));
 
   const half = el('input', { type: 'checkbox', 'data-key': 'constraints.port_body_halfspace' }) as HTMLInputElement;
   half.checked = c.port_body_halfspace ?? true;
@@ -323,28 +324,26 @@ export function constraintsCard(store: Store, rerender: () => void) {
   return card;
 }
 
-function numberRow(key: string, label: string, value: number | null, step: number, commit: (v: number | null) => void) {
-  const input = el('input', { type: 'number', step: String(step), 'data-key': key }) as HTMLInputElement;
-  input.value = value === null ? '' : String(value);
-  input.addEventListener('change', () => {
-    if (input.value.trim() === '') return commit(null);
-    const v = Number(input.value);
-    if (Number.isFinite(v)) commit(v);
-  });
+function unitOf(label: string): Unit {
+  if (/\[mm\]/.test(label)) return 'mm';
+  if (/\[µm\]|\[um\]/.test(label)) return 'um';
+  if (/\[mrad\]/.test(label)) return 'mrad';
+  if (/\[°\]|\[deg\]/.test(label)) return 'deg';
+  return '';
+}
+
+/** P13: unit-aware entry (typed units are converted to the field unit taken from the label). */
+function numberRow(key: string, label: string, value: number | null, _step: number, commit: (v: number | null) => void) {
+  const input = quantityInput(key, value, unitOf(label), commit, { allowEmpty: true });
   return el('div', { class: 'field' }, el('label', {}, label), input);
 }
 
 function boxEditor(key: string, box: BoxMm, commit: (b: BoxMm) => void) {
   const row = (which: 'min' | 'max') => {
-    const inputs = box[which].map((v, i) => {
-      const input = el('input', { type: 'number', step: '0.05', 'data-key': `${key}.${which}.${i}`, title: 'XYZ'[i] }) as HTMLInputElement;
-      input.value = String(v);
-      input.addEventListener('change', () => {
-        const next = inputs.map((x) => Number(x.value)) as Vec3;
-        if (next.every(Number.isFinite)) commit({ ...box, [which]: next });
-      });
-      return input;
-    });
+    const inputs = box[which].map((v, i) => quantityInput(`${key}.${which}.${i}`, v, 'mm', (x) => {
+      if (x === null) return;
+      commit({ ...box, [which]: box[which].map((c, j) => (j === i ? x : c)) as Vec3 });
+    }, { title: 'XYZ'[i] }));
     return el('div', { class: 'field' }, el('label', {}, `${which === 'min' ? '최소' : '최대'} XYZ [mm]`), el('div', { class: 'triple' }, ...inputs));
   };
   return el('div', { class: 'box-editor' }, row('min'), row('max'));

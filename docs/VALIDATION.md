@@ -277,6 +277,24 @@ S2a-1310-glass 0.958 → 0.956, S4 0.994~0.999 → 0.995~0.999, S4-glass 0.987~0
 **Field 검산 수렴 기준**: 샘플 2배·창 1.25배에서 η 변화 ≤ 3e-3. 단일 Lens 예제는 1e-6 수준, 두 Lens 예제는 SSC 쪽 Lens 테두리 근처에서 1e-3 수준까지 움직였다.
 광선 검산의 1e-4보다 넓은 기준이므로, η가 채택 기준(0.95)이나 Gate(0.90)에서 3e-3 안이면 결과를 경계로 본다.
 
+## P13(조작성·사용 편의)에서 추가한 검사
+
+`tests/test_p13_usability.py`, 시나리오 U1-Package, `scripts/check_app.py`(U1 블록).
+
+| 검사 | 결과 | 기준 |
+|---|---|---|
+| 재질 기준값 | Fused silica 1.444024 @1550 nm, N-BK7 nd 1.5168, BOROFLOAT 33 nd 1.4714(SCHOTT 1.47140), Si 1.550 µm 3.4764, IP-Dip Cauchy 식 그대로 | 표의 허용차 |
+| 외삽 표시 | IP-Dip @1550, BOROFLOAT 33 @1310은 외삽, Fused silica @1310은 아님 | 정확히 |
+| 브라우저 = 서버 재질 모델 | U1에서 N-BK7 선택 시 화면 굴절률 = `materials.index_at` | 10⁻⁶ |
+| 물체 문서 검사 | 겹친 id, 모르는 종류, 축 없는 원기둥을 경로와 함께 거절 | 정확히 |
+| Port를 담은 물체 | U1의 FAU block은 Keep-out에서 빠지고 Lid만 들어감 | 정확히 |
+| 크기 있는 Substrate | U1 선택 후보 Pass. 가로를 2.2 mm로 줄이면 일부 후보 Fail, Fail은 목록 뒤, 선택은 통과 후보 | 정확히 |
+| U1 = S2a-1550-glass | FAU block·Lid·크기를 넣어도 Family exact, 후보 4개(같은 개수) | Fixture |
+| 진행·취소 | 단계 8개가 순서대로, 취소한 Job은 다음 단계에서 `Cancelled`. 서버 Job: start → status → 결과 | 정확히 |
+| 요소 이동 평가 | 이동 0 → 0 dB(10⁻¹²). S1 M1 X 2 µm: 정확 추적 손실과 선형 모델 5 % 이내. M2 보정 후 손실 < 이동 손실의 1 %. 모르는 요소 → Invalid, 설계 안 한 문서 → Uncomputed | 표 |
+| 근접 Lens 축 이동 | L2 접합 Lens 1 µm: 0보다 크고 형상 공차의 몸체 길이 항목과 같은 크기 | 표 |
+| 브라우저(U1) | FAU 아래 면에 붙은 Source(z 0.1 mm), 물체를 0.9 mm로 옮기면 Source z 0.15 mm, 되돌리기로 복귀, 장면 목록·물체 카드·2D 물체, 재질 되돌리기, 진행 카드, Substrate Pass, 요소 이동 평가, 후보 비교(2D 주황 선), 기본 모드에서 고급 카드 숨김, Page error 없음 | 모두 통과 |
+
 ## P12(반사면 검산 범위·Physical Optics·Mode Profile)에서 추가한 검사
 
 `tests/test_p12_validation.py`, 시나리오 L3-Mirror·L4-VCSEL, `scripts/check_app.py`(Mode Profile 카드·크게 보기 창).

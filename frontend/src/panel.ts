@@ -1,5 +1,8 @@
 import { glassCard } from './block';
 import { constraintsCard } from './constraints';
+import { prefs, setPrefs } from './persist';
+import { bodiesCard, measureCard, outlinerCard, placementCard, portPlacement } from './scenecards';
+import { quantityInput, type Unit } from './units';
 import { clone, type Store } from './state';
 import type { DesignDocument, PortName, PortScene, PortSpec, Preset, Vec3 } from './types';
 import { AXES, PROVENANCE_LABEL, axisName, dot, el, fmt, norm } from './util';
@@ -16,7 +19,8 @@ export class InputPanel {
 
   constructor(private root: HTMLElement, private store: Store) {
     store.subscribe((_, changed) => {
-      if (changed.has('doc') || changed.has('preview') || changed.has('presets') || changed.has('activePort')) this.render();
+      if (changed.has('doc') || changed.has('preview') || changed.has('presets') || changed.has('activePort') || changed.has('selection')
+        || changed.has('hidden') || changed.has('locked') || changed.has('measure') || changed.has('result') || changed.has('selected')) this.render();
     });
   }
 
@@ -33,33 +37,126 @@ export class InputPanel {
   render() {
     const active = document.activeElement as HTMLElement | null;
     const focusKey = active?.dataset?.key ?? null;
+    const scroll = this.root.scrollTop;
     const { doc, preview } = this.store.state;
     if (!doc) return;
     this.root.replaceChildren();
+    if (!prefs().guideDismissed) this.root.append(this.guide());
+    this.root.append(this.steps());
     const issues = preview?.status === 'Invalid' ? preview.issues ?? [] : [];
-
-    const common = el('section', { class: 'card' }, el('h3', {}, '공통'));
+    const common = el('section', { class: 'card', 'data-step': '1' }, el('h3', {}, '공통'));
     common.append(
       this.number('wavelength_nm', '파장 [nm]', doc.wavelength_nm, (v) => this.edit((d) => { d.wavelength_nm = v; }), 1),
       this.number('ambient_index', '외부 매질 굴절률 n', doc.ambient_index, (v) => this.edit((d) => { d.ambient_index = v; }), 0.0001),
     );
-    this.root.append(common);
-    if (issues.length) {
-      this.root.append(el('section', { class: 'card issues' }, el('h3', {}, '입력 오류'),
-        ...issues.map((i) => el('div', { class: 'issue' }, `${i.path}: ${i.message}`))));
-    }
+    if (issues.length) this.root.append(this.issuesCard(issues));
     if (this.note) this.root.append(el('div', { class: 'note' }, this.note));
+    this.root.append(el('h2', { class: 'step-title', 'data-step-title': '1' }, '① 물체·재질'), common, outlinerCard(this.store),
+      glassCard(this.store), bodiesCard(this.store));
+    this.root.append(el('h2', { class: 'step-title', 'data-step-title': '2' }, '② Port'));
     for (const name of ['source', 'target'] as PortName[]) {
       const scene = preview?.ports?.ports.find((p) => p.name === name) ?? null;
       this.root.append(this.port(name, doc.ports[name], scene));
     }
-    this.root.append(glassCard(this.store), constraintsCard(this.store, () => {}));
+    this.root.append(placementCard(this.store), measureCard(this.store));
+    this.root.append(el('h2', { class: 'step-title', 'data-step-title': '3' }, '③ 제약·설정'), constraintsCard(this.store, () => {}));
     if (focusKey) (this.root.querySelector(`[data-key="${focusKey}"]`) as HTMLElement | null)?.focus();
+    this.root.scrollTop = scroll;
+  }
+
+  /** P13 first-run guide (a banner, not a modal; it never blocks the page). */
+  private guide() {
+    const close = el('button', { class: 'small', 'data-action': 'guide-close' }, '닫기');
+    close.addEventListener('click', () => { setPrefs({ guideDismissed: true }); this.render(); });
+    return el('section', { class: 'card guide', 'data-card': 'guide' },
+      el('div', { class: 'card-head' }, el('h3', {}, '처음 쓰는 순서'), close),
+      el('ol', {},
+        el('li', {}, '① Substrate 재질·크기와 물체(PIC chip, FAU 등)를 놓습니다. 3D에서 선택해 끌거나 숫자로 입력합니다.'),
+        el('li', {}, '② Source·Target Port를 Preset으로 고르고, "배치 도구"로 물체 면에 붙이거나 끌어서 놓습니다.'),
+        el('li', {}, '③ 필요하면 공간 제약·Lens·손실 설정을 바꿉니다(고급 모드).'),
+        el('li', {}, '④ Design(Ctrl+Enter)을 누릅니다. 진행률이 보이고 취소할 수 있습니다.'),
+        el('li', {}, '⑤ 오른쪽에서 후보를 고르고, 요소를 옮겨 다시 평가하거나 다른 후보와 비교합니다.')),
+      el('div', { class: 'muted' }, '단축키: Ctrl+Z 되돌리기 · Ctrl+Y 다시 하기 · W 이동/E 회전 · Delete 물체 삭제 · Ctrl+D 복제 · F 화면 맞춤 · ? 도움말'));
+  }
+
+  /** P13 step bar: jumps to each step; a step with a problem is marked. */
+  private steps() {
+    const { doc, preview } = this.store.state;
+    const portFail = (preview?.ports?.ports ?? []).some((p) => p.divergence_guard.status === 'Fail');
+    const invalid = preview?.status === 'Invalid';
+    const designed = Boolean(this.store.currentResult);
+    const items: [string, string, string][] = [
+      ['1', '① 물체·재질', invalid && (preview?.issues ?? []).some((i) => /medium_block|bodies/.test(i.path)) ? 'bad' : doc.medium_block || doc.bodies?.length ? 'ok' : ''],
+      ['2', '② Port', invalid && (preview?.issues ?? []).some((i) => i.path.startsWith('ports')) ? 'bad' : portFail ? 'warn' : 'ok'],
+      ['3', '③ 제약', invalid && (preview?.issues ?? []).some((i) => /constraints|array|lens_design|losses|tolerances/.test(i.path)) ? 'bad' : ''],
+      ['4', '④ 설계', designed ? 'ok' : ''],
+      ['5', '⑤ 결과', designed ? 'ok' : ''],
+    ];
+    const bar = el('nav', { class: 'steps', 'data-steps': '' });
+    for (const [id, label, state] of items) {
+      const b = el('button', { class: `step ${state}`, 'data-step-button': id }, label);
+      b.addEventListener('click', () => {
+        if (id === '4') return (document.getElementById('design') as HTMLButtonElement | null)?.focus();
+        if (id === '5') return document.querySelector('aside.right')?.scrollTo({ top: 0, behavior: 'smooth' });
+        this.root.querySelector(`[data-step-title="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      bar.append(b);
+    }
+    return bar;
+  }
+
+  /** P13: input errors in words, each linked to its field. */
+  private issuesCard(issues: { path: string; message: string }[]) {
+    const card = el('section', { class: 'card issues', 'data-card': 'issues' }, el('h3', {}, `입력 오류 ${issues.length}개 (누르면 해당 칸으로)`));
+    for (const i of issues) {
+      const key = this.issueKey(i.path);
+      const row = el('div', { class: 'issue', title: i.path, 'data-issue-path': i.path }, `${this.issueName(i.path, key)}: ${i.message}`);
+      row.addEventListener('click', () => {
+        const target = key ? (this.root.querySelector(`[data-key="${key}"]`) ?? this.root.querySelector(`[data-key^="${key}"]`)) as HTMLElement | null : null;
+        if (!target) return;
+        target.closest('details')?.setAttribute('open', '');
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.focus();
+        target.classList.add('flash');
+        window.setTimeout(() => target.classList.remove('flash'), 1500);
+      });
+      card.append(row);
+    }
+    return card;
+  }
+
+  private issueKey(path: string): string | null {
+    const m = path.match(/^ports\.(source|target)\.([a-z_]+)/);
+    if (m) {
+      const [, port, field] = m;
+      const map: Record<string, string> = { position_mm: 'position_mm.0', medium: 'position_mm.0', direction: 'direction', sagittal_axis: 'sagittal_axis',
+        mfd_um: 'mfd_t', wavefront_curvature_per_m: 'curv_t', attach: 'attach.body' };
+      return `${port}.${map[field] ?? field}`;
+    }
+    if (path === 'wavelength_nm' || path === 'ambient_index') return path;
+    const b = path.match(/^medium_block\.?([a-z_]*)/);
+    if (b) return ({ index: 'glass.index', size_mm: 'glass.size_mm.0', thickness_mm: 'glass.thickness_mm', surface_point_mm: 'glass.surface_point.0',
+      surface_normal: 'glass.normal', index_source: 'glass.index_source' } as Record<string, string>)[b[1]] ?? 'glass.enabled';
+    const body = path.match(/^bodies\[(\d+)\]\.?([a-z_]*)/);
+    if (body) {
+      const id = this.store.state.doc.bodies?.[Number(body[1])]?.id;
+      if (!id) return null;
+      return `body.${id}.${({ center_mm: 'center.0', size_mm: 'size.0' } as Record<string, string>)[body[2]] ?? body[2] ?? 'label'}`;
+    }
+    const top = path.split(/[.[]/)[0];
+    return ['constraints', 'array', 'lens_design', 'losses', 'tolerances'].includes(top) ? path.replace(/\[(\d+)\]/g, '.$1') : null;
+  }
+
+  private issueName(path: string, key: string | null): string {
+    const input = key ? this.root.querySelector(`[data-key="${key}"]`) ?? this.root.querySelector(`[data-key^="${key}"]`) : null;
+    const label = input?.closest('.field')?.querySelector('label')?.textContent;
+    const where = path.startsWith('ports.source') ? 'Source ' : path.startsWith('ports.target') ? 'Target ' : '';
+    return label ? `${where}${label}` : path;
   }
 
   private port(name: PortName, port: PortSpec, scene: PortScene | null) {
     const { presets, activePort, doc } = this.store.state;
-    const card = el('section', { class: `card port${activePort === name ? ' active' : ''}`, 'data-port': name });
+    const card = el('section', { class: `card port${activePort === name ? ' active' : ''}`, 'data-port': name, 'data-step': '2' });
     const pick = el('button', { class: 'small', title: '3D 화면에서 이 Port를 끌어 옮깁니다' }, activePort === name ? '이동 중' : '3D에서 이동');
     pick.addEventListener('click', () => this.store.set({ activePort: activePort === name ? null : name }));
     card.append(el('div', { class: 'card-head' }, el('h3', {}, PORT_TITLE[name]), pick));
@@ -81,7 +178,8 @@ export class InputPanel {
     }
 
     card.append(this.vector(`${name}.position_mm`, 'Position [mm]', port.position_mm,
-      (v) => this.editPort(name, (p) => { p.position_mm = v; p.evidence.placement = { provenance: 'assumed', source: 'User placement' }; }), 0.01));
+      (v) => this.editPort(name, (p) => { p.position_mm = v; delete p.attach; p.evidence.placement = { provenance: 'assumed', source: 'User placement' }; }), 0.01));
+    card.append(portPlacement(this.store, name));
     card.append(this.axisChoice(name, 'direction', `Direction (${PORT_HINT[name]})`, port.direction, null));
     card.append(this.axisChoice(name, 'sagittal_axis', 'Sagittal 축 s (t = s × d)', port.sagittal_axis, port.direction));
 
@@ -182,27 +280,18 @@ export class InputPanel {
     return wrap;
   }
 
-  private number(key: string, label: string, value: number, commit: (v: number) => void, step: number) {
-    const input = el('input', { type: 'number', step: String(step), 'data-key': key }) as HTMLInputElement;
-    input.value = String(value);
-    input.addEventListener('change', () => {
-      const v = Number(input.value);
-      if (input.value.trim() !== '' && Number.isFinite(v)) commit(v);
-      else input.value = String(value);
-    });
+  private number(key: string, label: string, value: number, commit: (v: number) => void, _step: number) {
+    const unit: Unit = /\[nm\]/.test(label) ? 'nm' : /\[µm\]/.test(label) ? 'um' : /\[mm\]/.test(label) ? 'mm' : '';
+    const input = quantityInput(key, value, unit, (v) => { if (v !== null) commit(v); });
     return el('div', { class: 'field' }, el('label', {}, label), input);
   }
 
-  private vector(key: string, label: string, value: Vec3, commit: (v: Vec3) => void, step: number) {
-    const inputs = value.map((c, i) => {
-      const input = el('input', { type: 'number', step: String(step), 'data-key': `${key}.${i}`, title: 'XYZ'[i] }) as HTMLInputElement;
-      input.value = String(c);
-      input.addEventListener('change', () => {
-        const next = inputs.map((x) => Number(x.value));
-        if (next.every(Number.isFinite)) commit(next as Vec3);
-      });
-      return input;
-    });
+  private vector(key: string, label: string, value: Vec3, commit: (v: Vec3) => void, _step: number) {
+    const unit: Unit = /\[mm\]/.test(label) ? 'mm' : '';
+    const inputs = value.map((c, i) => quantityInput(`${key}.${i}`, c, unit, (x) => {
+      if (x === null) return;
+      commit(value.map((v, j) => (j === i ? x : v)) as Vec3);
+    }, { title: 'XYZ'[i] }));
     return el('div', { class: 'field' }, ...(label ? [el('label', {}, label)] : []), el('div', { class: 'triple' }, ...inputs));
   }
 

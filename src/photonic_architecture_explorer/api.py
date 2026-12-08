@@ -521,7 +521,8 @@ def _map(search):
 
 
 def design(document):
-    from . import fields
+    from . import fields, progress
+    progress.stage('입력 확인')
     issues = fields.validate(document) if isinstance(document, dict) else []
     port_fields = {}
     if not issues:   # P10: sampled-field and grating Ports become their best-overlap Gaussian Ports
@@ -544,7 +545,9 @@ def design(document):
         ambient_ports = adapt_ports(problem['ambient_engine'])
     except (DocumentError, InputIssue, DomainError) as exc:
         return _invalid(document, [{'path': getattr(exc, 'path', '$'), 'message': getattr(exc, 'reason', str(exc))}])
+    progress.stage('반사면 Family 탐색')
     report = design_continuous(engine_input, constraints, extra_roles=array_roles(document, problem['engine']))
+    progress.stage('Lens Family 검토')
     if report['status'] == 'Fail' and 'divergence' in (report.get('reason') or ''):
         from .nonparaxial import guard_study
         report['nonparaxial_study'] = guard_study(engine_input, constraints)
@@ -575,6 +578,7 @@ def design(document):
         if lens_review is not None:
             lens_review['trigger'] = 'curvature'
     accepted = [c for c in (lens_review or {}).get('candidates', []) if c.get('accepted')]
+    progress.stage("근접 Lens·기타 Family")
     extra = extra_families(engine_input, constraints, problem, tolerances,
                            need_more=not accepted and (status != 'Computed' or max(
                                (_final_eta(c) or 0 for c in candidates), default=0) < lens_module.LENS_ACCEPT_ETA),
@@ -625,9 +629,14 @@ def design(document):
     summary = {k: search.get(k) for k in ('status', 'reason', 'grid_points', 'exact_feasible', 'near_match_feasible',
                                           'screening_counts', 'closest_exact', 'elapsed_seconds', 'verification',
                                           'nonparaxial_screen')}
+    selected_id = substrate_review(document, candidates, selected_id)   # P13: finite Substrate bounds
+    progress.stage('손실 예산')
     loss_review(document, problem, candidates, port_fields)   # P9: Total Coupling per candidate
+    progress.stage('Lens 형상 공차')
     shape_review(document, candidates, selected_id)            # P12: lens shape tolerances of the chosen close-lens pair
+    progress.stage('배열 검토')
     array_review = array_study(document, candidates, selected_id, ports)
+    remember_systems(document, candidates)                     # P13: chief-ray models for the edit/evaluate tool
     if array_review and array_review.get('status') == 'Computed':
         array_review['loss_budget'] = channel_budget(array_review, candidates)
     result = {
@@ -866,3 +875,218 @@ def array_study(document, candidates, selected_id, ports):
     out.update({'candidate_id': best_id, 'selected_candidate_id': selected_id, 'candidates': rows,
                 'recommended_candidate_id': best_id, 'score': _array_score(studies[best_id])})
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# P13: finite Substrate check, and the edit/evaluate tool on a designed candidate.
+
+def _substrate_problems(block, scene):
+    """Where a candidate leaves a Substrate of finite size (beam crossing the top face outside it, elements inside the
+    block beyond its sides or bottom)."""
+    from .design_document import lateral_inside
+    n = block['surface_normal']
+    p0 = block['surface_point_mm']
+    thickness = block.get('thickness_mm')
+
+    def depth(p):
+        return -sum((a - b) * c for a, b, c in zip(p, p0, n))
+    out = []
+    samples = (scene.get('beam') or {}).get('samples') or []
+    for a, b in zip(samples, samples[1:]):
+        if a.get('medium') and b.get('medium') and a['medium'] != b['medium'] and 'block' in (a['medium'], b['medium']):
+            if not lateral_inside(block, b['point_mm']):
+                out.append('Beam이 Substrate 가로·세로 범위 밖에서 상면을 지납니다')
+                break
+    for m in scene.get('mirrors') or []:
+        points = [p for row in (m.get('surface_grid_corrected_mm') or m.get('surface_grid_mm') or []) for p in row]
+        if depth(m['vertex_mm']) > 1e-9:
+            if not all(lateral_inside(block, p) for p in points):
+                out.append(f"{m['id']}가 Substrate 옆면 밖으로 나갑니다")
+            elif thickness and any(depth(p) > thickness + 1e-9 for p in points):
+                out.append(f"{m['id']}가 Substrate 바닥 밖으로 나갑니다")
+    for lens in scene.get('lenses') or []:
+        for key in ('curved_vertex_mm', 'flat_vertex_mm'):
+            p = lens.get(key)
+            if p and depth(p) > 1e-9 and not lateral_inside(block, p):
+                out.append(f"{lens['id']}가 Substrate 옆면 밖에 있습니다")
+                break
+    return out
+
+
+def substrate_review(document, candidates, selected_id):
+    """Mark candidates that leave a finite Substrate; the selection moves to the first passing candidate of the same
+    family, and failing candidates are listed after the passing ones. Returns the (new) selected id."""
+    block = document.get('medium_block')
+    if not block or not block.get('size_mm'):
+        return selected_id
+    for c in candidates:
+        if c.get('scene'):
+            problems = _substrate_problems(block, c['scene'])
+            c['substrate_check'] = {'status': 'Fail' if problems else 'Pass', 'problems': problems,
+                                    'size_mm': list(block['size_mm'])}
+    failed = lambda c: (c.get('substrate_check') or {}).get('status') == 'Fail'   # noqa: E731
+    chosen = next((c for c in candidates if c['id'] == selected_id), None)
+    if chosen is not None and failed(chosen):
+        alt = next((c for c in candidates if c.get('family') == chosen.get('family') and not failed(c)
+                    and not c.get('review') and c.get('accepted', True) is not False and c.get('scene')), None)
+        if alt is not None:
+            chosen['substrate_check']['note'] = f"Substrate 밖이라 {alt['id']}를 대신 선택했습니다"
+            selected_id = alt['id']
+    order = sorted(range(len(candidates)), key=lambda i: (failed(candidates[i]), i))
+    candidates[:] = [{**candidates[i], 'rank': r + 1} for r, i in enumerate(order)]
+    return selected_id
+
+
+_EDIT_CACHE = {}          # document sha → {candidate id: {'system' | 'pair'}}; the last few designs only
+_EDIT_CACHE_SIZE = 4
+
+
+def remember_systems(document, candidates):
+    entry = {}
+    for c in candidates:
+        system = (c.get('alignment') or {}).get('_system')
+        if system is not None:
+            entry[c['id']] = {'system': system, 'family': c.get('family')}
+        elif c.get('_pair') is not None:
+            entry[c['id']] = {'pair': c['_pair'], 'family': c.get('family')}
+    if not entry:
+        return
+    _EDIT_CACHE[document_sha256(document)] = entry
+    while len(_EDIT_CACHE) > _EDIT_CACHE_SIZE:
+        _EDIT_CACHE.pop(next(iter(_EDIT_CACHE)))
+
+
+def _moved_body(body, values):
+    """Body with the 5 DOF values applied in order (translations in m along its translation axes, rotations in rad)."""
+    from .alignment import Body
+    current = body
+    for dof, amount in enumerate(values):
+        if not amount:
+            continue
+        elements = current.moved(dof, amount)
+        pivot = current.pivot + (current.translations[dof] * amount if dof < 3 else 0.0)
+        current = Body(current.label, current.kind, elements, pivot, current.translations, current.rotations)
+    return current
+
+
+def _dof_si(move):
+    t = list(move.get('translation_um') or [0, 0, 0])
+    r = list(move.get('rotation_mrad') or [0, 0])
+    return [v * 1e-6 for v in t] + [v * 1e-3 for v in r]
+
+
+def evaluate(request):
+    """P13 edit tool: move elements of a designed candidate and re-evaluate.
+
+    request = {document, candidate_id, moves: [{body, translation_um: [3], rotation_mrad: [2]}], compensator?: body}
+    Mirror and lens-family candidates: exact chief-ray trace of the moved elements → offset/tilt at the Target →
+    exact Gaussian overlap loss (focus/size change not included), the linear model of the tolerance study, and the
+    ray check η when it applies. With `compensator`, that body is re-positioned (5 DOF, least squares on the linear
+    model, then traced exactly) with the other moves kept fixed. Close-lens pairs: axial lens moves on the field
+    check."""
+    import numpy as np
+    from . import alignment, nonparaxial
+    if not isinstance(request, dict) or not isinstance(request.get('document'), dict):
+        return {'status': 'Invalid', 'reason': 'document와 candidate_id가 필요합니다'}
+    entry = _EDIT_CACHE.get(document_sha256(request['document']), {}).get(request.get('candidate_id'))
+    if entry is None:
+        return {'status': 'Uncomputed', 'reason': '이 문서·후보의 설계 결과가 서버에 없습니다. 같은 입력으로 다시 설계한 뒤 사용하세요.'}
+    moves = {m.get('body'): m for m in request.get('moves') or [] if isinstance(m, dict)}
+    if 'pair' in entry:
+        return _evaluate_pair(entry['pair'], moves)
+    system = entry['system']
+    labels = [b.label for b in system.bodies]
+    unknown = [k for k in moves if k not in labels]
+    if unknown:
+        return {'status': 'Invalid', 'reason': f'알 수 없는 요소: {", ".join(unknown)}'}
+    values = [_dof_si(moves.get(label, {})) for label in labels]
+
+    def elements_for(vals):
+        out = []
+        for body, v in zip(system.bodies, vals):
+            out += _moved_body(body, v).elements if any(v) else body.elements
+        return out
+
+    def chief_loss(vals):
+        try:
+            e = system.chief(elements_for(vals)) - system.chief(system.elements())
+        except DomainError as exc:
+            return None, str(exc)
+        return 10 / math.log(10) * float(e @ system.G @ e), [float(x) for x in e]
+
+    def ray_eta(vals):
+        try:
+            r = nonparaxial.check(*system.args[:8], elements_for(vals), *system.args[8:])
+        except (DomainError, ValueError, FloatingPointError) as exc:
+            return {'status': 'Uncomputed', 'reason': str(exc)}
+        return {k: r.get(k) for k in ('status', 'normalized_mode_overlap', 'rayleigh_distance', 'reason') if k in r}
+
+    loss, e = chief_loss(values)
+    flat = np.concatenate(values)
+    out = {'status': 'Computed', 'bodies': [], 'model': 'exact chief-ray trace of the moved elements + exact Gaussian '
+           'offset/tilt overlap (focus and size changes not included); linear model = tolerance study Jacobian'}
+    for body, v in zip(system.bodies, values):
+        out['bodies'].append({'body': body.label, 'kind': body.kind,
+                              'translation_axes': [list(map(float, t)) for t in body.translations],
+                              'rotation_axes': [list(map(float, r)) for r in body.rotations],
+                              'translation_um': [x * 1e6 for x in v[:3]], 'rotation_mrad': [x * 1e3 for x in v[3:]]})
+    out['chief_loss_db'] = loss
+    out['chief_error'] = None if loss is None else {'offset_um': [x * 1e6 for x in e[:2]], 'tilt_mrad': [x * 1e3 for x in e[2:]]}
+    if loss is None:
+        out['reason'] = e
+    out['linear_loss_db'] = alignment.loss_db(system, flat)
+    nominal, moved = ray_eta([[0.0] * 5] * len(labels)), ray_eta(values)
+    if nominal.get('normalized_mode_overlap') and moved.get('normalized_mode_overlap'):
+        out['ray_check'] = {'status': 'Computed', 'nominal_eta': nominal['normalized_mode_overlap'],
+                            'moved_eta': moved['normalized_mode_overlap'],
+                            'loss_db': -10 * math.log10(moved['normalized_mode_overlap'] / nominal['normalized_mode_overlap'])}
+    else:
+        out['ray_check'] = moved if moved.get('status') != 'Computed' else nominal
+    comp = request.get('compensator')
+    if comp:
+        if comp not in labels:
+            return {'status': 'Invalid', 'reason': f'알 수 없는 보정 요소: {comp}'}
+        _, J, _ = system.jacobian()
+        H = J.T @ system.G @ J
+        b = labels.index(comp)
+        idx = list(range(5 * b, 5 * b + 5))
+        others = flat.copy()
+        others[idx] = 0.0
+        P = H[np.ix_(idx, idx)]
+        c = -(np.linalg.pinv(P, rcond=1e-9) @ (H[idx, :] @ others))
+        fixed = [list(v) for v in values]
+        fixed[b] = list(c)
+        after, e2 = chief_loss(fixed)
+        out['compensation'] = {'body': comp, 'translation_um': [float(x * 1e6) for x in c[:3]],
+                               'rotation_mrad': [float(x * 1e3) for x in c[3:]], 'chief_loss_db': after,
+                               'linear_loss_db': alignment.loss_db(system, np.concatenate(fixed)),
+                               'note': '다른 요소의 이동은 그대로 두고 이 요소의 위치·기울기만 다시 맞춘 값(곡률은 유지)'}
+    return out
+
+
+def _evaluate_pair(pair, moves):
+    """Close-lens pair: axial moves of the source (L1) / target (L2) lens on the near-field check."""
+    from . import lens_shape
+    from .closelens import _port_q, _widest
+    lay, a, b, trim = pair
+    base = (lay, a, b, tuple(trim), _port_q(lay.q_source, lay.n_source, a.n_port), _port_q(lay.q_target, lay.n_target, b.n_port),
+            _widest(lay, a, b, trim))
+    eta0 = lens_shape._eta_job(*base)
+    sides = {'L1': 'source', 'L2': 'target'}
+    rows, a2, b2 = [], a, b
+    for label, move in moves.items():
+        if label not in sides:
+            return {'status': 'Invalid', 'reason': f'근접 Lens 후보의 요소는 L1(Source 쪽)·L2(Target 쪽)입니다: {label}'}
+        t = move.get('translation_um') or [0, 0, 0]
+        if any(abs(v) > 0 for v in (t[0], t[1], *(move.get('rotation_mrad') or [0, 0]))):
+            return {'status': 'Invalid', 'reason': '근접 Lens는 축 방향 이동(z)만 평가합니다. 옆 이동·기울기는 배열 Monte Carlo(P8)에서 봅니다.'}
+        dz = t[2] * 1e-6
+        if sides[label] == 'source':
+            a2, _ = lens_shape.perturb(a2, [('axial', None, dz)])
+        else:
+            b2, _ = lens_shape.perturb(b2, [('axial', None, dz)])
+        rows.append({'body': label, 'kind': 'lens', 'translation_um': [0.0, 0.0, t[2]], 'rotation_mrad': [0.0, 0.0]})
+    eta = lens_shape._eta_job(lay, a2, b2, *base[3:])
+    return {'status': 'Computed' if eta else 'Uncomputed', 'bodies': rows, 'model': 'near-field check (P7a) of the moved lenses',
+            'field_check': {'nominal_eta': eta0, 'moved_eta': eta,
+                            'loss_db': -10 * math.log10(eta / eta0) if eta and eta0 else None}}

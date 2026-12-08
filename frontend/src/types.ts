@@ -15,6 +15,18 @@ export interface PortSpec {
   wavefront_curvature_per_m: [number, number];
   evidence: { placement?: Evidence; mode?: Evidence; phase?: Evidence };
   medium?: Medium;
+  attach?: PortAttach | null;   // P13: placed on a face of the Substrate or a body (resolved in the browser)
+}
+
+/** P13: a Port fixed to a face. Offsets along the face axes (u, v) from the face centre, standoff along the outward
+ * normal. `direction` 'out' = along the outward normal, 'in' = into the face. */
+export interface PortAttach { body: string; face: Face; u_mm: number; v_mm: number; standoff_um: number; direction: 'out' | 'in' }
+export type Face = '+x' | '-x' | '+y' | '-y' | '+z' | '-z';
+
+/** P13: package body (axis-aligned box, or cylinder along X/Y/Z with size = [diameter, diameter, length]). */
+export interface Body {
+  id: string; label: string; kind: 'box' | 'cylinder'; center_mm: Vec3; size_mm: Vec3; axis?: 'x' | 'y' | 'z';
+  material?: string | null; role?: 'keepout' | 'reference'; hidden?: boolean; locked?: boolean; color?: string;
 }
 
 export type Medium = 'ambient' | 'block' | 'lens';
@@ -27,6 +39,8 @@ export interface MediumBlock {
   surface_normal: Vec3;   // points out of the block, into the ambient medium
   thickness_mm?: number | null;
   index_source?: Evidence;
+  size_mm?: [number, number] | null;   // P13: lateral size of the top face (block_axes), centred on surface_point_mm
+  material?: string | null;            // P13: library or user material id
 }
 
 export type PortName = 'source' | 'target';
@@ -54,7 +68,7 @@ export interface SubstrateSpec { normal?: Vec3; top_mm: number; thickness_mm: nu
 /** P7a close-lens limits. */
 export interface LensDesignSpec { max_diameter_um?: number | null; max_thickness_um?: number | null; aperture_margin?: number;
   fill?: number; forms?: ('singlet' | 'surface' | 'bonded' | 'grin' | 'none')[]; fabrication?: 'all' | string[];
-  material_index?: number | null; material_label?: string; material_source?: string;
+  material_index?: number | null; material_label?: string; material_source?: string; material?: string | null;
   shape_tolerances?: Partial<Record<ShapeToleranceKey, number>> }
 export type ShapeToleranceKey = 'radius_pct' | 'conic' | 'vertex_um' | 'form_pv_um' | 'shrinkage_pct' | 'samples';
 /** P12: lens shape tolerances of the selected close-lens pair (field check on perturbed shapes). */
@@ -92,6 +106,7 @@ export interface DesignDocument {
   array?: ArraySpec | null;
   lens_design?: LensDesignSpec | null;
   losses?: LossOptions | null;
+  bodies?: Body[];               // P13
 }
 
 /** P9: loss budget options (coatings, mirror, Port facets, absorption). */
@@ -290,6 +305,7 @@ export interface Candidate {
   wave_check?: WaveCheck;
   mode_trace?: import('./modeview').ModeTrace;   // P12
   lens_shape?: LensShape;                         // P12
+  substrate_check?: { status: 'Pass' | 'Fail'; problems: string[]; size_mm: [number, number]; note?: string };   // P13
   review?: boolean;          // P4 Lens Family candidate not accepted (shown in the Lens card only)
   accepted?: boolean;        // P4 Lens Family candidate accepted as Computed (non-paraxial η, constraints)
   review_status?: string;
@@ -399,3 +415,16 @@ export interface PortFieldInfo {
   offset_um: number[]; tilt_mrad: number[]; tilt_applied_mrad: number; samples: number[]; position_mm: number[]; direction: number[];
   emission_angle_deg?: number; grating_start_before_centre_um?: number;
 }
+
+/** P13: design job progress (/api/design/start, /api/design/status). */
+export interface JobStatus { job: string; state: 'running' | 'done' | 'cancelled' | 'error'; stage: string; stage_index: number;
+  stages: number; done: number; total: number; elapsed_seconds: number; result?: Result | null; error?: string | null }
+
+/** P13: edit tool response (/api/evaluate). */
+export interface EvaluateBody { body: string; kind: string; translation_axes?: Vec3[]; rotation_axes?: Vec3[];
+  translation_um: Vec3; rotation_mrad: [number, number] }
+export interface Evaluation { status: string; reason?: string | null; model?: string; bodies?: EvaluateBody[];
+  chief_loss_db?: number | null; linear_loss_db?: number; chief_error?: { offset_um: number[]; tilt_mrad: number[] } | null;
+  ray_check?: { status: string; nominal_eta?: number; moved_eta?: number; loss_db?: number; reason?: string; rayleigh_distance?: number };
+  field_check?: { nominal_eta: number; moved_eta: number | null; loss_db: number | null };
+  compensation?: { body: string; translation_um: Vec3; rotation_mrad: [number, number]; chief_loss_db: number | null; linear_loss_db: number; note: string } }

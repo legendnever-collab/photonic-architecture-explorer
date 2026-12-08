@@ -109,6 +109,10 @@ def perturb(side, changes):
         elif key == 'vertex':
             j = max(lens_surfaces, key=lambda k: surfaces[k].z)   # the face farther from the Port
             surfaces[j] = dataclasses.replace(surfaces[j], z=surfaces[j].z + x)
+        elif key == 'axial':       # P13 edit tool: the whole lens moves along the axis (side frame z)
+            for k, e in enumerate(surfaces):
+                if hasattr(e, 'z'):
+                    surfaces[k] = dataclasses.replace(e, z=e.z + x)
         elif key == 'shrinkage':
             f = 1 - x
             base = side.extent[0]
