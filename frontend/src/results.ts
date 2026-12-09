@@ -5,6 +5,8 @@ import type { AlignmentStats, ArrayReview, ArrayTolerance, Candidate, ChannelBud
 type LensReview = NonNullable<Result['lens_review']>;
 import { STATUS_LABEL, el, fmt, nextStep, reasonLabel, familyLabel } from './util';
 import { modeCard } from './modeview';
+import { compareCard, editCard, substrateNote } from './editcards';
+import { expectedDuration } from './persist';
 
 const TITLES: Record<string, string> = {
   '비근축 η': '이차곡면 처방을 근축 근사 없이(각스펙트럼 + 실제 곡면 광선) 계산한 Scalar Overlap',
@@ -20,7 +22,7 @@ export class ResultsPanel {
   constructor(private root: HTMLElement, private store: Store) {
     store.subscribe((_, changed) => {
       if (changed.has('result') || changed.has('selected') || changed.has('doc') || changed.has('busy') || changed.has('error')
-        || changed.has('whatif') || changed.has('whatifBusy')) this.render();
+        || changed.has('whatif') || changed.has('whatifBusy') || changed.has('job') || changed.has('evaluation') || changed.has('compare')) this.render();
     });
   }
 
@@ -28,7 +30,7 @@ export class ResultsPanel {
     const { result, busy, error } = this.store.state;
     const current = this.store.currentResult;
     this.root.replaceChildren();
-    if (busy) this.root.append(el('div', { class: 'card busy' }, '계산 중…'));
+    if (busy) { this.root.append(this.progress()); return; }   // P13: the previous result is hidden while a design runs
     if (error) this.root.append(el('div', { class: 'card issues' }, `오류: ${error}`));
     if (!result) {
       this.root.append(el('div', { class: 'card muted' }, 'Port를 배치하고 Design을 누르면 후보가 여기에 나타납니다. 3D 화면에서 Port를 더블클릭하면 끌어서 옮길 수 있습니다.'));
@@ -52,14 +54,17 @@ export class ResultsPanel {
     if (chosen?.family === 'direct_free') this.root.append(el('section', { class: 'card', 'data-detail': chosen.id }, el('h3', {}, `${chosen.id} 상세`),
       el('div', { class: 'muted' }, `두 Port가 한 축 위에 있어 소자 없이 ${fmt(chosen.metrics.total_path_mm, 3)} mm를 자유 전파합니다. `
         + `Overlap η ${fmt(chosen.metrics.normalized_mode_overlap, 4)}(정확한 Gaussian, 축 회전 포함). 거리가 짧을수록 η가 1에 가깝고, 길면 직결 Lens 쌍을 봅니다.`)));
+    if (chosen) { const note = substrateNote(chosen); if (note) this.root.append(note); }   // P13: finite Substrate
+    if (chosen?.scene) this.root.append(compareCard(this.store, chosen, current.candidates));   // P13: G3
+    if (chosen?.scene) this.root.append(editCard(this.store, chosen));                         // P13: G1, G2
     if (chosen?.scene) this.root.append(modeCard(chosen));   // P12: mode stations and the Korean explanation
     if (chosen?.loss_budget) this.root.append(this.lossCard(chosen, chosen.loss_budget));
-    if (chosen?.lens_shape) this.root.append(this.shapeCard(chosen));   // P12
-    if (chosen?.alignment) this.root.append(this.alignmentCard(chosen));
+    if (chosen?.lens_shape) this.root.append(advanced(this.shapeCard(chosen)));   // P12
+    if (chosen?.alignment) this.root.append(advanced(this.alignmentCard(chosen)));
     if (current.array) this.root.append(this.arrayCard(current.array));
-    if (current.fabrication) this.root.append(this.fabricationCard(current.fabrication));
+    if (current.fabrication) this.root.append(advanced(this.fabricationCard(current.fabrication)));
     if (current.port_fields && Object.keys(current.port_fields).length) this.root.append(this.portFieldCard(current.port_fields));
-    if (current.nonparaxial_study?.cases?.length) this.root.append(this.study(current.nonparaxial_study));
+    if (current.nonparaxial_study?.cases?.length) this.root.append(advanced(this.study(current.nonparaxial_study)));
     if (current.status === 'Fail' && this.store.state.doc.medium_block) this.root.append(this.whatifCard());
     if (current.search?.screening_counts) {
       this.root.append(this.rejections(current.search.screening_counts, current.search.grid_points, current.search.elapsed_seconds));
@@ -435,8 +440,10 @@ export class ResultsPanel {
     const head = el('tr', {}, ...['#', '종류', '역할', '광경로 [mm]', 'η', '비근축 η', '보정 곡면 η', 'Total [dB]', '3w·|κ|', '정렬 민감도 [dB]', '최소 R [mm]'].map((h) => el('th', { title: TITLES[h] ?? '' }, h)));
     const rows = candidates.map((c) => {
       const kmax = c.metrics.max_abs_curvature_per_m;
-      const row = el('tr', { class: c.id === selected?.id ? 'selected' : '', 'data-candidate': c.id, title: c.id },
-        el('td', {}, String(c.rank)),
+      const outside = c.substrate_check?.status === 'Fail';
+      const row = el('tr', { class: `${c.id === selected?.id ? 'selected' : ''}${outside ? ' outside' : ''}`, 'data-candidate': c.id,
+        title: outside ? `${c.id} · Substrate 밖: ${c.substrate_check!.problems.join(' · ')}` : c.id },
+        el('td', {}, outside ? `${c.rank} ⚠` : String(c.rank)),
         el('td', {}, el('span', { class: `family ${c.family}` }, familyLabel(c.family))),
         el('td', {}, c.role_labels.join(' · ')),
         el('td', {}, fmt(c.metrics.total_path_mm, 3)), el('td', {}, fmt(c.metrics.normalized_mode_overlap, 4)),
@@ -523,6 +530,22 @@ export class ResultsPanel {
           el('tbody', {}, ...limits))));
   }
 
+  /** P13: design progress (stage, work items, elapsed and expected time) with a cancel button. */
+  private progress() {
+    const job = this.store.state.job;
+    const card = el('section', { class: 'card busy', 'data-card': 'progress' });
+    if (!job) { card.append('계산 시작 중…'); return card; }
+    const expected = expectedDuration(this.store.state.doc.title);
+    const frac = job.stages ? Math.min(1, (job.stage_index - 1 + (job.total ? job.done / job.total : 0)) / job.stages) : 0;
+    const bar = el('div', { class: 'progress-bar' }, el('div', { class: 'progress-fill', style: `width:${(100 * frac).toFixed(1)}%` }));
+    const cancel = el('button', { class: 'small danger', 'data-action': 'cancel-design' }, '취소');
+    cancel.addEventListener('click', () => { cancel.setAttribute('disabled', ''); cancel.textContent = '취소 중…'; void api.designCancel(job.job); });
+    card.append(el('div', { class: 'card-head' }, el('strong', {}, `계산 중 · ${job.stage_index}/${job.stages || 8} ${job.stage}`), cancel), bar,
+      el('div', { class: 'muted', 'data-progress': '' }, `경과 ${fmt(job.elapsed_seconds, 1)} s${job.total ? ` · 이 단계 ${job.done}/${job.total}` : ''}`
+        + (expected ? ` · 같은 입력의 지난 실행 ${fmt(expected, 0)} s` : '')));
+    return card;
+  }
+
   /** P12: lens shape tolerances of the selected close-lens pair, from the near-field check on perturbed shapes. */
   private shapeCard(c: Candidate) {
     const ls = c.lens_shape!;
@@ -600,4 +623,10 @@ export class ResultsPanel {
 
 function sup(n: number) {
   return '⁰¹²³⁴'[n] ?? String(n);
+}
+
+/** P13: cards hidden in the basic mode. */
+function advanced<T extends HTMLElement>(node: T): T {
+  node.setAttribute('data-advanced', '');
+  return node;
 }

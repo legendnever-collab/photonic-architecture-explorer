@@ -75,6 +75,20 @@ class Handler(BaseHTTPRequestHandler):
                                     'result_schema': api.RESULT_SCHEMA})
         if path == '/api/presets':
             return self._send(200, {'presets': load_presets()})
+        if path == '/api/materials':   # P13: material library (the browser evaluates the same models)
+            from . import materials
+            return self._send(200, {'materials': materials.catalog()})
+        if path == '/api/design/status':   # P13: progress of a design job; the result once it is done
+            from urllib.parse import parse_qs
+            job = JOBS.get((parse_qs(urlparse(self.path).query).get('job') or [''])[0])
+            if job is None:
+                return self._send(404, {'error': 'unknown job'})
+            body = job.snapshot()
+            if job.state in ('done', 'error', 'cancelled'):
+                body['result'] = job.result
+                body['error'] = job.error
+                JOBS.pop(job.id, None)
+            return self._send(200, body)
         if path == '/api/scenarios':
             return self._send(200, scenario_index())
         if path.startswith('/api/scenarios/'):
@@ -92,7 +106,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        handlers = {'/api/preview': api.preview, '/api/design': api.design, '/api/whatif': api.whatif, '/api/export': None}
+        handlers = {'/api/preview': api.preview, '/api/design': api.design, '/api/whatif': api.whatif, '/api/export': None,
+                    '/api/design/start': None, '/api/design/cancel': None, '/api/evaluate': api.evaluate}
         if path not in handlers:
             return self._send(404, {'error': 'unknown endpoint'})
         limit = MAX_EXPORT_BODY if path == '/api/export' else MAX_BODY
@@ -105,6 +120,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {'error': f'invalid JSON: {exc}'})
         if path == '/api/export':
             return self._export(document)
+        if path == '/api/design/start':
+            return self._send(200, start_job(document))
+        if path == '/api/design/cancel':
+            job = JOBS.get((document or {}).get('job') if isinstance(document, dict) else None)
+            if job is not None:
+                job.cancelled = True
+            return self._send(200, {'job': getattr(job, 'id', None), 'cancelled': job is not None})
         return self._send(200, handlers[path](document))
 
     def _export(self, request):
@@ -125,6 +147,36 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.end_headers()
         self.wfile.write(data)
+
+
+JOBS = {}          # P13: design jobs of this server (progress, cancel); finished jobs leave once read
+MAX_JOBS = 8
+
+
+def start_job(document):
+    """Run api.design in its own thread with progress reporting and cancellation."""
+    import threading
+    from . import progress
+    job = progress.Job()
+    for old in [j for j in JOBS.values() if j.state != 'running'][:max(0, len(JOBS) - MAX_JOBS + 1)]:
+        JOBS.pop(old.id, None)
+    JOBS[job.id] = job
+
+    def run():
+        import time
+        progress.bind(job)
+        try:
+            job.result = api.design(document)
+            job.state = 'done'
+        except progress.Cancelled:
+            job.state = 'cancelled'
+        except Exception as exc:   # reported to the browser; the server keeps running
+            job.state, job.error = 'error', f'{type(exc).__name__}: {exc}'
+        finally:
+            job.finished = time.time()
+            progress.bind(None)
+    threading.Thread(target=run, daemon=True, name=f'design-{job.id}').start()
+    return job.snapshot()
 
 
 def make_server(port=8770):

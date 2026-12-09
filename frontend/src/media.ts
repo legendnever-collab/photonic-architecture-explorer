@@ -1,3 +1,4 @@
+import { indexOf, material } from './matlib';
 import type { DesignDocument, MediumBlock, PortName, Vec3 } from './types';
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -17,6 +18,7 @@ export function depthMm(block: MediumBlock, p: Vec3): number {
 
 /** A Port's medium follows its position; a Port exactly on the surface keeps its declared side. */
 export function syncMedia(doc: DesignDocument): DesignDocument {
+  doc = syncMaterials(doc);
   const block = doc.medium_block;
   let changed = false;
   const ports = { ...doc.ports };
@@ -37,4 +39,27 @@ export function syncMedia(doc: DesignDocument): DesignDocument {
     }
   }
   return changed ? { ...doc, ports } : doc;
+}
+
+/** P13: indices of library/user materials follow the wavelength (Substrate and lens material). */
+export function syncMaterials(doc: DesignDocument): DesignDocument {
+  let out = doc;
+  const block = doc.medium_block;
+  if (block?.material && material(block.material)) {
+    const n = indexOf(block.material, doc.wavelength_nm)!;
+    if (Math.abs(n - block.index) > 1e-7) {
+      const m = material(block.material)!;
+      out = { ...out, medium_block: { ...block, index: n, label: block.label || m.label,
+        index_source: { provenance: m.user ? 'supplied' : 'measured', source: `${m.label}: ${m.source}` } } };
+    }
+  }
+  const ld = doc.lens_design;
+  if (ld?.material && material(ld.material)) {
+    const n = indexOf(ld.material, doc.wavelength_nm)!;
+    if (ld.material_index == null || Math.abs(n - ld.material_index) > 1e-7) {
+      const m = material(ld.material)!;
+      out = { ...out, lens_design: { ...ld, material_index: n, material_label: m.label, material_source: m.source } };
+    }
+  }
+  return out;
 }

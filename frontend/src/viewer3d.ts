@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { blockAxes, bodyBox, channelOffsets, placementIssues } from './bodies';
+import { measureLine } from './scenecards';
 import { clone, type AppState, type Store } from './state';
-import type { BeamSample, Candidate, MediumBlock, PortName, PortScene, Segment, Vec3 } from './types';
+import type { BeamSample, Body, Candidate, MediumBlock, PortName, PortScene, Segment, Vec3 } from './types';
 import { cross, el, fmt, unit } from './util';
 
-const COLOR = { lens: 0x1a7f37, source: 0x1f6feb, target: 0xd9480f, path: 0xb42318, beam: 0xe5484d, mirror: 0x8b95a1, faint: 0x9aa5b1, glass: 0x0a7ea4 };
+const COLOR = { lens: 0x1a7f37, source: 0x1f6feb, target: 0xd9480f, path: 0xb42318, beam: 0xe5484d, mirror: 0x8b95a1, faint: 0x9aa5b1, glass: 0x0a7ea4,
+  body: 0x6e7781, bodyRef: 0x8250df, select: 0xbf8700, bad: 0xd1242f, compare: 0xfb8500, measure: 0x0550ae };
 const v3 = (p: Vec3) => new THREE.Vector3(p[0], p[1], p[2]);
 
 /** Choose a display magnification so beam radii are visible next to mm-scale geometry. */
@@ -24,6 +27,13 @@ export function sceneExtent(state: AppState, candidates: Candidate[]): { center:
   const points: Vec3[] = [state.doc.ports.source.position_mm, state.doc.ports.target.position_mm];
   let maxRadiusUm = Math.max(...state.doc.ports.source.mfd_um, ...state.doc.ports.target.mfd_um) / 2;
   for (const box of constraintBoxes(state)) points.push(box.min, box.max);
+  for (const b of state.doc.bodies ?? []) { const bb = bodyBox(b); points.push(bb.min, bb.max); }
+  const blk = state.doc.medium_block;
+  if (blk?.size_mm) {
+    const [u, v] = blockAxes(blk.surface_normal);
+    for (const su of [-0.5, 0.5]) for (const sv of [-0.5, 0.5])
+      points.push(blk.surface_point_mm.map((c, i) => c + u[i] * su * blk.size_mm![0] + v[i] * sv * blk.size_mm![1]) as Vec3);
+  }
   for (const c of candidates) {
     points.push(...c.scene.path.points_mm);
     for (const s of c.scene.beam.samples) maxRadiusUm = Math.max(maxRadiusUm, s.radius_t_um, s.radius_s_um);
@@ -57,6 +67,10 @@ export class Viewer3D {
   private world = new THREE.Group();
   private ports: Partial<Record<PortName, THREE.Group>> = {};
   private dragging = false;
+  private dragTarget: { kind: 'port' | 'body' | 'substrate'; id: string } | null = null;
+  private bodies: Record<string, THREE.Object3D> = {};
+  private substrateObject?: THREE.Object3D;
+  private dragStart?: { quaternion: THREE.Quaternion; direction: Vec3; sagittal: Vec3 };
   private lastFitKey = '';
   beamScale = 1;
   scaleMode: 'auto' | 'true' = 'auto';
@@ -96,6 +110,12 @@ export class Viewer3D {
     this.gizmo.addEventListener('dragging-changed', (event) => {
       this.dragging = Boolean(event.value);
       this.orbit!.enabled = !this.dragging;
+      const obj = this.gizmo!.object;
+      if (this.dragging && obj) {
+        const name = this.dragTarget?.kind === 'port' ? this.dragTarget.id as PortName : null;
+        const spec = name ? this.store.state.doc.ports[name] : null;
+        this.dragStart = { quaternion: obj.quaternion.clone(), direction: spec?.direction ?? [0, 0, 1], sagittal: spec?.sagittal_axis ?? [1, 0, 0] };
+      }
       if (!this.dragging) this.commitDrag();
     });
     this.gizmo.addEventListener('objectChange', () => this.commitDrag());
@@ -105,7 +125,8 @@ export class Viewer3D {
     this.labels.domElement.addEventListener('dblclick', (event) => this.pick(event));
     new ResizeObserver(() => this.resize()).observe(root);
     store.subscribe((_, changed) => {
-      if (changed.has('doc') || changed.has('preview') || changed.has('result') || changed.has('selected') || changed.has('activePort')) this.update();
+      if (['doc', 'preview', 'result', 'selected', 'activePort', 'selection', 'hidden', 'locked', 'gizmo', 'snapUm', 'snapDeg', 'compare', 'measure', 'clip']
+        .some((k) => changed.has(k as keyof AppState))) this.update();
     });
     (window as unknown as { __paeViewer: Viewer3D }).__paeViewer = this;
   }
@@ -138,16 +159,63 @@ export class Viewer3D {
   }
 
   private commitDrag() {
-    const name = this.store.state.activePort;
-    const object = name ? this.ports[name] : undefined;
-    if (!name || !object) return;
-    const p = object.position;
+    const target = this.dragTarget;
+    const object = this.gizmo?.object;
+    if (!target || !object) return;
     const round = (x: number) => Math.round(x * 1e4) / 1e4; // 0.1 µm grid keeps inputs readable
+    const p: Vec3 = [round(object.position.x), round(object.position.y), round(object.position.z)];
     const doc = clone(this.store.state.doc);
-    doc.ports[name].position_mm = [round(p.x), round(p.y), round(p.z)];
-    doc.ports[name].evidence.placement = { provenance: 'assumed', source: 'User placement (3D drag)' };
+    if (target.kind === 'port') {
+      const name = target.id as PortName;
+      const port = doc.ports[name];
+      if (this.store.state.gizmo === 'rotate' && this.dragStart) {
+        const delta = object.quaternion.clone().multiply(this.dragStart.quaternion.clone().invert());
+        const rot = (v: Vec3) => { const w = v3(v).applyQuaternion(delta); return [w.x, w.y, w.z].map((c) => (Math.abs(c) < 1e-9 ? 0 : +c.toFixed(9))) as Vec3; };
+        port.direction = unit(rot(this.dragStart.direction));
+        port.sagittal_axis = unit(rot(this.dragStart.sagittal));
+        port.evidence.placement = { provenance: 'assumed', source: 'User placement (3D rotate)' };
+      } else {
+        port.position_mm = p;
+        port.evidence.placement = { provenance: 'assumed', source: 'User placement (3D drag)' };
+      }
+      delete port.attach;
+    } else if (target.kind === 'body') {
+      const body = doc.bodies?.find((b) => b.id === target.id);
+      if (!body) return;
+      body.center_mm = p;
+    } else if (doc.medium_block) {
+      doc.medium_block.surface_point_mm = p;
+    }
     this.store.set({ doc });
   }
+
+  /** P13 view tools. */
+  viewFrom(dir: Vec3) {
+    const target = this.orbit!.target.clone();
+    const distance = this.camera.position.distanceTo(target);
+    this.camera.position.copy(target.clone().addScaledVector(v3(dir).normalize(), distance));
+    this.camera.up.set(0, 0, 1);
+    if (Math.abs(dir[2]) > 0.99) this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(target);
+    this.orbit!.update();
+    this.draw();
+  }
+
+  zoomToSelection() {
+    const sel = this.store.state.selection;
+    let object: THREE.Object3D | undefined;
+    if (sel?.kind === 'port') object = this.ports[sel.id as PortName];
+    else if (sel?.kind === 'body') object = this.bodies[sel.id];
+    else if (sel?.kind === 'substrate') object = this.substrateObject;
+    if (!object) return this.fit();
+    const box = new THREE.Box3().setFromObject(object);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = Math.max(box.getSize(new THREE.Vector3()).length(), 0.05);
+    this.frame([center.x, center.y, center.z], size * 2);
+    this.draw();
+  }
+
+  snapshot() { this.draw(); return this.renderer?.domElement.toDataURL('image/png') ?? ''; }
 
   private pick(event: MouseEvent) {
     const rect = this.labels!.domElement.getBoundingClientRect();
@@ -155,8 +223,16 @@ export class Viewer3D {
     ray.setFromCamera(new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1), this.camera);
     for (const name of ['source', 'target'] as PortName[]) {
       const group = this.ports[name];
-      if (group && ray.intersectObject(group, true).length) return this.store.set({ activePort: name });
+      if (group && ray.intersectObject(group, true).length) return this.store.set({ activePort: name, selection: { kind: 'port', id: name } });
     }
+    let best: { id: string; d: number } | null = null;
+    for (const [id, object] of Object.entries(this.bodies)) {
+      const hit = ray.intersectObject(object, true)[0];
+      if (hit && (!best || hit.distance < best.d)) best = { id, d: hit.distance };
+    }
+    if (best) return this.store.set({ selection: { kind: 'body', id: best.id }, activePort: null });
+    if (this.substrateObject && ray.intersectObject(this.substrateObject, true).length) return this.store.set({ selection: { kind: 'substrate', id: 'substrate' }, activePort: null });
+    this.store.set({ selection: null, activePort: null });
   }
 
   update() {
@@ -176,17 +252,51 @@ export class Viewer3D {
       this.ports = {};
       this.world.add(this.helpers(extent.size, extent.center));
       const scenes = state.preview?.ports?.ports ?? result?.ports?.ports ?? [];
+      this.bodies = {};
+      this.substrateObject = undefined;
+      const sel = state.selection ?? (activeName ? { kind: 'port' as const, id: activeName } : null);
+      const issueIds = new Set(placementIssues(state.doc).filter((i) => i.level === 'error' || /겹칩|막힙/.test(i.text)).flatMap((i) => i.ids));
       for (const name of ['source', 'target'] as PortName[]) {
         const group = this.portGlyph(name, scenes.find((p) => p.name === name) ?? null, extent.size);
+        group.visible = !this.store.isHidden(name);
         this.ports[name] = group;
         this.world.add(group);
+        if (group.visible) this.world.add(this.cone(name, scenes.find((p) => p.name === name) ?? null, extent.size));
       }
+      this.world.add(this.channels(extent.size));
       for (const box of constraintBoxes(state)) this.world.add(this.box(box));
-      if (state.doc.medium_block) this.world.add(this.glass(state.doc.medium_block, extent));
+      if (state.doc.medium_block && !this.store.isHidden('substrate')) {
+        const g = this.glass(state.doc.medium_block, extent, sel?.kind === 'substrate');
+        this.substrateObject = g;
+        this.world.add(g);
+      }
+      for (const b of state.doc.bodies ?? []) {
+        if (b.hidden) continue;
+        const g = this.body(b, sel?.kind === 'body' && sel.id === b.id, issueIds.has(b.id), extent.size);
+        this.bodies[b.id] = g;
+        this.world.add(g);
+      }
       const selected = this.store.selectedCandidate;
-      for (const c of candidates) this.world.add(this.candidate(c, c.id === selected?.id));
-      if (activeName && this.ports[activeName]) this.gizmo!.attach(this.ports[activeName]!);
+      for (const c of candidates) this.world.add(this.candidate(c, c.id === selected?.id, c.id === state.compare && c.id !== selected?.id));
+      const m = measureLine(this.store);
+      if (m) this.world.add(this.measure(m));
+      this.dragTarget = null;
+      if (sel?.kind === 'port' && this.ports[sel.id as PortName] && !this.store.isLocked(sel.id)) {
+        this.dragTarget = { kind: 'port', id: sel.id };
+        this.gizmo!.attach(this.ports[sel.id as PortName]!);
+      } else if (sel?.kind === 'body' && this.bodies[sel.id] && !this.store.isLocked(`body:${sel.id}`)) {
+        this.dragTarget = { kind: 'body', id: sel.id };
+        this.gizmo!.attach(this.bodies[sel.id]);
+      } else if (sel?.kind === 'substrate' && this.substrateObject && !this.store.isLocked('substrate')) {
+        this.dragTarget = { kind: 'substrate', id: 'substrate' };
+        this.gizmo!.attach(this.substrateObject);
+      }
+      const mode = this.dragTarget?.kind === 'port' ? state.gizmo ?? 'translate' : 'translate';
+      this.gizmo!.setMode(mode);
+      this.gizmo!.setTranslationSnap(state.snapUm ? state.snapUm * 1e-3 : null);
+      this.gizmo!.setRotationSnap(state.snapDeg ? THREE.MathUtils.degToRad(state.snapDeg) : null);
       this.gizmo!.size = 0.8;
+      this.applyClip(state);
     }
     const fitKey = `${state.doc.scenario ?? state.doc.title}|${result?.document_sha256 ?? ''}`;
     if (fitKey !== this.lastFitKey) {
@@ -245,25 +355,137 @@ export class Viewer3D {
     return group;
   }
 
-  /** Glass block drawn as a translucent slab around the scene; a block without bottom is drawn one scene size deep. */
-  private glass(block: MediumBlock, extent: { center: Vec3; size: number }) {
+  /** Substrate: a translucent slab of its own size (P13) or, without a size, as wide as the scene. Its group sits at
+   * the top-face centre (the point the 3D handle moves). */
+  private glass(block: MediumBlock, extent: { center: Vec3; size: number }, selected = false) {
     const group = new THREE.Group();
     const n = v3(block.surface_normal).normalize();
     const thickness = block.thickness_mm ?? extent.size;
-    const width = extent.size * 1.3;
-    const geometry = new THREE.BoxGeometry(width, width, thickness);
-    const orient = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
     const surface = v3(block.surface_point_mm);
-    const center = v3(extent.center);
-    const onSurface = center.clone().addScaledVector(n, -center.clone().sub(surface).dot(n));
-    const position = onSurface.addScaledVector(n, -thickness / 2);
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: COLOR.glass, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }));
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: COLOR.glass, transparent: true, opacity: 0.6 }));
-    for (const object of [mesh, edges]) { object.quaternion.copy(orient); object.position.copy(position); }
+    group.position.copy(surface);
+    let lu = extent.size * 1.3, lv = lu;
+    let offset = new THREE.Vector3();
+    if (block.size_mm) [lu, lv] = block.size_mm;
+    else {   // infinite: centre the drawn slab under the scene
+      const center = v3(extent.center);
+      offset = center.clone().sub(surface).addScaledVector(n, -center.clone().sub(surface).dot(n));
+    }
+    const [u, v] = blockAxes(block.surface_normal);
+    const basis = new THREE.Matrix4().makeBasis(v3(u), v3(v), n);
+    const geometry = new THREE.BoxGeometry(lu, lv, thickness);
+    const color = selected ? COLOR.select : COLOR.glass;
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: selected ? 0.16 : 0.1, depthWrite: false, side: THREE.DoubleSide }));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color, transparent: true, opacity: block.size_mm ? 0.9 : 0.5 }));
+    for (const object of [mesh, edges]) {
+      object.setRotationFromMatrix(basis);
+      object.position.copy(offset.clone().addScaledVector(n, -thickness / 2));
+    }
     mesh.userData.kind = 'glass';
-    const corner = position.clone().addScaledVector(n, thickness / 2);
-    group.add(mesh, edges, this.label(`${block.label || 'Glass'} · n ${block.index}${block.thickness_mm ? ` · t ${block.thickness_mm} mm` : ''}`, corner, 'scene-label glass-label'));
+    const size = block.size_mm ? ` · ${fmt(lu, 3)}×${fmt(lv, 3)} mm` : ' · 옆으로 무한';
+    group.add(mesh, edges, this.label(`${block.label || 'Substrate'} · n ${fmt(block.index, 5)}${block.thickness_mm ? ` · t ${block.thickness_mm} mm` : ''}${size}`,
+      offset.clone(), `scene-label glass-label${selected ? ' selected-label' : ''}`));
     return group;
+  }
+
+  /** P13 package body (box or cylinder); the group sits at the body centre. */
+  private body(b: Body, selected: boolean, bad: boolean, sceneSize: number) {
+    const group = new THREE.Group();
+    group.position.copy(v3(b.center_mm));
+    group.userData = { body: b.id };
+    const ref = (b.role ?? 'keepout') === 'reference';
+    const color = selected ? COLOR.select : bad ? COLOR.bad : ref ? COLOR.bodyRef : COLOR.body;
+    let geometry: THREE.BufferGeometry;
+    if (b.kind === 'cylinder') {
+      geometry = new THREE.CylinderGeometry(b.size_mm[0] / 2, b.size_mm[0] / 2, b.size_mm[2], 32);
+      const axis = b.axis ?? 'z';
+      if (axis === 'x') geometry.rotateZ(Math.PI / 2);
+      if (axis === 'z') geometry.rotateX(Math.PI / 2);
+    } else geometry = new THREE.BoxGeometry(...b.size_mm);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, transparent: true, opacity: ref ? 0.12 : 0.28, depthWrite: false, roughness: 0.8 }));
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), new THREE.LineBasicMaterial({ color }));
+    group.add(mesh, edges);
+    const box = bodyBox(b);
+    const top = new THREE.Vector3(0, 0, (box.max[2] - box.min[2]) / 2);
+    const dims = b.kind === 'cylinder' ? `Ø${fmt(b.size_mm[0], 3)} × ${fmt(b.size_mm[2], 3)} mm` : `${b.size_mm.map((x) => fmt(x, 3)).join(' × ')} mm`;
+    group.add(this.label(selected ? `${b.label || b.id} · ${dims} · 중심 (${b.center_mm.map((c) => fmt(c, 3)).join(', ')})` : (b.label || b.id),
+      top, `scene-label body-label${selected ? ' selected-label' : ''}${bad ? ' bad-label' : ''}`));
+    if (selected) {   // P13 dimension marks along the three edges
+      const lo = v3(box.min).sub(v3(b.center_mm)), hi = v3(box.max).sub(v3(b.center_mm));
+      const k = sceneSize * 0.02;
+      for (const [i, name] of [[0, 'X'], [1, 'Y'], [2, 'Z']] as const) {
+        const a = lo.clone(), c = lo.clone();
+        c.setComponent(i, hi.getComponent(i));
+        const shift = new THREE.Vector3().setComponent((i + 1) % 3, -k);
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a.clone().add(shift), c.clone().add(shift)]), new THREE.LineBasicMaterial({ color: COLOR.select }));
+        group.add(line, this.label(`${name} ${fmt(hi.getComponent(i) - lo.getComponent(i), 4)} mm`, a.clone().add(c).multiplyScalar(0.5).add(shift), 'scene-label dim-label'));
+      }
+    }
+    return group;
+  }
+
+  /** P13 far-field cone of a Port (1/e² half-angles of its mode in its medium), to see where the light goes. */
+  private cone(name: PortName, scene: PortScene | null, size: number) {
+    const group = new THREE.Group();
+    const spec = this.store.state.doc.ports[name];
+    let d: Vec3, s: Vec3, t: Vec3;
+    try { d = unit(spec.direction); s = unit(spec.sagittal_axis); t = unit(cross(s, d)); } catch { return group; }
+    const n = spec.medium === 'block' && this.store.state.doc.medium_block ? this.store.state.doc.medium_block.index : this.store.state.doc.ambient_index;
+    const lam = this.store.state.doc.wavelength_nm * 1e-6;   // mm
+    const w0 = spec.mfd_um.map((m) => m * 5e-4);            // mm
+    const theta = w0.map((w) => lam / (Math.PI * w * n));
+    const L = size * 0.18;
+    const sign = name === 'source' ? 1 : -1;
+    const fail = scene?.divergence_guard.status === 'Fail';
+    const positions: number[] = [];
+    const sides = 32;
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const r = v3(t).multiplyScalar(Math.cos(a) * Math.tan(theta[0]) * L).add(v3(s).multiplyScalar(Math.sin(a) * Math.tan(theta[1]) * L));
+      const tip = v3(d).multiplyScalar(sign * L).add(r);
+      positions.push(0, 0, 0, tip.x, tip.y, tip.z);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: fail ? COLOR.bad : COLOR[name], transparent: true, opacity: 0.35 }));
+    group.position.copy(v3(spec.position_mm));
+    group.add(lines, this.label(`θ ${fmt(theta[0] * 1e3, 3)}/${fmt(theta[1] * 1e3, 3)} mrad`, v3(d).multiplyScalar(sign * L), `scene-label cone-label${fail ? ' bad-label' : ''}`));
+    return group;
+  }
+
+  /** P13 array channels (P6a/P8) as small dots at the Source and Target. */
+  private channels(size: number) {
+    const group = new THREE.Group();
+    const doc = this.store.state.doc;
+    const offsets = channelOffsets(doc);
+    if (offsets.length < 2) return group;
+    const r = size * 0.004;
+    const geo = new THREE.SphereGeometry(r, 8, 6);
+    for (const [name, key] of [['source', 'source'], ['target', 'target']] as const) {
+      const material = new THREE.MeshBasicMaterial({ color: COLOR[name] });
+      for (const o of offsets) {
+        const m = new THREE.Mesh(geo, material);
+        m.position.copy(v3(doc.ports[name].position_mm).add(v3(o[key])));
+        group.add(m);
+      }
+    }
+    return group;
+  }
+
+  private measure([a, b, text]: [Vec3, Vec3, string]) {
+    const group = new THREE.Group();
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([v3(a), v3(b)]), new THREE.LineDashedMaterial({ color: COLOR.measure, dashSize: 0.02, gapSize: 0.01 }));
+    line.computeLineDistances();
+    group.add(line, this.label(text, v3(a).add(v3(b)).multiplyScalar(0.5), 'scene-label measure-label'));
+    return group;
+  }
+
+  /** P13 section view: everything beyond the plane is cut away. */
+  private applyClip(state: AppState) {
+    if (!this.renderer) return;
+    const c = state.clip;
+    if (!c) { this.renderer.clippingPlanes = []; return; }
+    const normal = new THREE.Vector3(c.axis === 'x' ? -1 : 0, c.axis === 'y' ? -1 : 0, c.axis === 'z' ? -1 : 0);
+    this.renderer.clippingPlanes = [new THREE.Plane(normal, c.at)];
   }
 
   private label(text: string, at: THREE.Vector3, className = 'scene-label') {
@@ -315,13 +537,15 @@ export class Viewer3D {
     return group;
   }
 
-  private candidate(c: Candidate, selected: boolean) {
+  private candidate(c: Candidate, selected: boolean, compare = false) {
     const group = new THREE.Group();
-    const opacity = selected ? 1 : 0.25;
+    const opacity = selected ? 1 : compare ? 0.9 : 0.25;
     const path = new THREE.Line(new THREE.BufferGeometry().setFromPoints(c.scene.path.points_mm.map(v3)),
-      new THREE.LineBasicMaterial({ color: selected ? COLOR.path : COLOR.faint, transparent: !selected, opacity }));
+      new THREE.LineBasicMaterial({ color: selected ? COLOR.path : compare ? COLOR.compare : COLOR.faint, transparent: !selected, opacity }));
     group.add(path);
+    if (compare) group.add(this.label(`비교: ${c.id}`, v3(c.scene.path.points_mm[Math.floor(c.scene.path.points_mm.length / 2)]), 'scene-label compare-label'));
     for (const mirror of c.scene.mirrors) {
+      if (selected && this.store.isHidden(`el:${mirror.id}`)) continue;
       const grid = mirror.surface_grid_corrected_mm ?? mirror.surface_grid_mm;
       const n = grid.length;
       const positions: number[] = [];
@@ -344,7 +568,8 @@ export class Viewer3D {
       }
     }
     for (const lens of c.scene.lenses ?? []) {
-      const material = new THREE.LineBasicMaterial({ color: COLOR.lens, transparent: !selected, opacity });
+      if (selected && this.store.isHidden(`el:${lens.id}`)) continue;
+      const material = new THREE.LineBasicMaterial({ color: compare ? COLOR.compare : COLOR.lens, transparent: !selected, opacity });
       for (const line of lens.outline_mm) group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(line.map(v3)), material));
       if (selected) group.add(this.label(`${lens.id} · f ${fmt(lens.focal_length_um, 0)} µm · Ø ${fmt(2 * lens.clear_radius_um, 0)} µm`,
         v3(lens.curved_vertex_mm).add(new THREE.Vector3(...lens.axis).multiplyScalar(lens.clear_radius_um * 2e-3)), 'scene-label lens-label'));

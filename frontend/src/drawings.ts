@@ -1,4 +1,6 @@
-import type { Store } from './state';
+import { blockAxes, bodyBox, channelOffsets } from './bodies';
+import { measureLine } from './scenecards';
+import { clone, type Store } from './state';
 import type { Candidate, MediumBlock, PortName, Vec3 } from './types';
 import { download, el, fmt, norm } from './util';
 import { constraintBoxes, niceScale, sceneExtent } from './viewer3d';
@@ -37,7 +39,8 @@ export class Drawings {
 
   constructor(private root: HTMLElement, private store: Store) {
     store.subscribe((_, changed) => {
-      if (changed.has('doc') || changed.has('preview') || changed.has('result') || changed.has('selected')) this.render();
+      if (changed.has('doc') || changed.has('preview') || changed.has('result') || changed.has('selected') || changed.has('selection')
+        || changed.has('measure') || changed.has('compare') || changed.has('hidden')) this.render();
     });
   }
 
@@ -96,6 +99,7 @@ export class Drawings {
   private ortho(view: Exclude<ViewId, 'fold' | 'map'>) {
     const spec = VIEWS[view];
     const [a, b] = spec.axes;
+    const b2 = b;
     const state = this.store.state;
     const result = this.store.currentResult;
     const candidates = this.store.drawnCandidates;
@@ -116,6 +120,7 @@ export class Drawings {
       points.push(...c.scene.path.points_mm.map(project));
       for (const m of c.scene.mirrors) points.push(...(m.surface_grid_corrected_mm ?? m.surface_grid_mm).flat().map(project));
     }
+    for (const body of state.doc.bodies ?? []) if (!body.hidden) { const bb = bodyBox(body); points.push(project(bb.min), project(bb.max)); }
     let [u0, u1] = [Math.min(...points.map((p) => p[0])), Math.max(...points.map((p) => p[0]))];
     let [v0, v1] = [Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[1]))];
     const span = Math.max(u1 - u0, v1 - v0, extent.size * 0.25, 0.1);
@@ -152,6 +157,54 @@ export class Drawings {
         'stroke-dasharray': keepout ? '' : '6 4', 'data-kind': box.kind }));
       root.append(svg('text', { x: X(p0[0]) + 3, y: Y(p1[1]) + 13, 'font-size': 11, fill: keepout ? '#d1242f' : '#57606a' }, box.label));
     }
+    // P13: bodies (drag to move), finite Substrate outline, array channels, measuring line
+    const selection = state.selection;
+    for (const body of state.doc.bodies ?? []) {
+      if (body.hidden) continue;
+      const bb = bodyBox(body);
+      const [p0, p1] = [project(bb.min), project(bb.max)];
+      const active = selection?.kind === 'body' && selection.id === body.id;
+      const ref = (body.role ?? 'keepout') === 'reference';
+      const g = svg('g', { 'data-kind': 'body', 'data-id': body.id, class: body.locked ? 'locked' : 'draggable' });
+      g.append(svg('rect', { x: X(p0[0]), y: Y(p1[1]), width: Math.max((p1[0] - p0[0]) * s, 1), height: Math.max((p1[1] - p0[1]) * s, 1),
+        fill: active ? '#bf8700' : ref ? '#8250df' : '#6e7781', 'fill-opacity': ref ? 0.06 : 0.14, stroke: active ? '#bf8700' : ref ? '#8250df' : '#57606a',
+        'stroke-width': active ? 2 : 1, 'stroke-dasharray': ref ? '4 3' : '' }));
+      g.append(svg('text', { x: X(p0[0]) + 3, y: Y(p0[1]) - 3, 'font-size': 11, fill: '#57606a' }, body.label || body.id));
+      if (!body.locked) this.dragHandle(g, root, s, (du, dv) => {
+        const doc = clone(this.store.state.doc);
+        const b = doc.bodies!.find((x) => x.id === body.id)!;
+        b.center_mm[a] = this.snap(b.center_mm[a] + du);
+        b.center_mm[b2] = this.snap(b.center_mm[b2] + dv);
+        this.store.set({ doc, selection: { kind: 'body', id: body.id } });
+      });
+      root.append(g);
+    }
+    if (block?.size_mm) {
+      const [bu, bv] = blockAxes(block.surface_normal);
+      const corners: P2[] = [];
+      const t = block.thickness_mm ?? 0;
+      for (const su of [-0.5, 0.5]) for (const sv of [-0.5, 0.5]) for (const sd of [0, 1]) {
+        corners.push(project(block.surface_point_mm.map((c, i) => c + bu[i] * su * block.size_mm![0] + bv[i] * sv * block.size_mm![1] - block.surface_normal[i] * sd * t) as Vec3));
+      }
+      const us = corners.map((c) => c[0]), vs = corners.map((c) => c[1]);
+      const [cu0, cu1, cv0, cv1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+      root.append(svg('rect', { x: X(cu0), y: Y(cv1), width: (cu1 - cu0) * s, height: (cv1 - cv0) * s, fill: 'none', stroke: '#0a7ea4', 'stroke-width': 1.2, 'data-kind': 'substrate-outline' }));
+    }
+    const offsets = channelOffsets(state.doc);
+    if (offsets.length > 1) for (const name of ['source', 'target'] as PortName[]) {
+      for (const o of offsets) {
+        const q = project(state.doc.ports[name].position_mm.map((c, i) => c + o[name][i]) as Vec3);
+        root.append(svg('circle', { cx: X(q[0]), cy: Y(q[1]), r: 1.8, fill: PORT_COLOR[name], 'data-kind': 'channel' }));
+      }
+    }
+    const m = measureLine(this.store);
+    if (m) {
+      const [ma, mb] = [project(m[0]), project(m[1])];
+      root.append(svg('line', { x1: X(ma[0]), y1: Y(ma[1]), x2: X(mb[0]), y2: Y(mb[1]), stroke: '#0550ae', 'stroke-dasharray': '5 3', 'data-kind': 'measure' }));
+      root.append(svg('text', { x: (X(ma[0]) + X(mb[0])) / 2 + 4, y: (Y(ma[1]) + Y(mb[1])) / 2 - 4, 'font-size': 12, fill: '#0550ae' }, m[2]));
+    }
+    const compare = state.compare ? candidates.find((c) => c.id === state.compare && c.id !== selected?.id) : null;
+    if (compare) root.append(svg('polyline', { points: compare.scene.path.points_mm.map((q) => xy(project(q))).join(' '), fill: 'none', stroke: '#fb8500', 'stroke-width': 2, 'stroke-dasharray': '7 4', 'data-kind': 'compare' }));
     for (const c of candidates) if (c.id !== selected?.id) root.append(this.path(c, project, xy, false));
     if (selected) {
       root.append(this.envelope(selected, project, xy, k));
@@ -181,7 +234,23 @@ export class Drawings {
         root.append(svg('text', { x: X(p[0]) + 8, y: Y(p[1]) + dy, 'font-size': 12, fill: '#1b2733' }, `${mirror.id} R ${roc} · ${fmt(mirror.incidence_deg, 1)}°`));
       });
     }
-    for (const name of ['source', 'target'] as PortName[]) root.append(this.port(name, project, X, Y));
+    for (const name of ['source', 'target'] as PortName[]) {
+      if (this.store.isHidden(name)) continue;
+      const g = this.port(name, project, X, Y);
+      if (!this.store.isLocked(name)) {
+        g.setAttribute('class', 'draggable');
+        this.dragHandle(g, root, s, (du, dv) => {
+          const doc = clone(this.store.state.doc);
+          const p = doc.ports[name];
+          p.position_mm[a] = this.snap(p.position_mm[a] + du);
+          p.position_mm[b2] = this.snap(p.position_mm[b2] + dv);
+          delete p.attach;
+          p.evidence.placement = { provenance: 'assumed', source: 'User placement (2D drag)' };
+          this.store.set({ doc, activePort: name, selection: { kind: 'port', id: name } });
+        });
+      }
+      root.append(g);
+    }
     // scale bar
     const bar = niceStep(u1 - u0, 5);
     const bx = 16, by = H - 14;
@@ -189,6 +258,44 @@ export class Drawings {
     root.append(svg('text', { x: bx + (bar * s) / 2, y: by - 5, 'text-anchor': 'middle', 'font-size': 11, fill: '#1b2733' }, `${fmt(bar, bar < 1 ? 2 : 0)} mm`));
     if (!result) root.append(svg('text', { x: W - 12, y: 20, 'text-anchor': 'end', 'font-size': 12, fill: '#57606a' }, 'Design 전: Port만 표시'));
     return el('figure', { class: 'figure', 'data-view': view }, root);
+  }
+
+  /** Snap a coordinate (mm) to the translation snap grid. */
+  private snap(v: number) {
+    const step = (this.store.state.snapUm ?? 0) * 1e-3;
+    return step > 0 ? +(Math.round(v / step) * step).toFixed(6) : +v.toFixed(6);
+  }
+
+  /** P13 2D drag: the element follows the pointer; the document changes once, on release. */
+  private dragHandle(group: SVGElement, root: SVGElement, scale: number, commit: (du: number, dv: number) => void) {
+    group.addEventListener('pointerdown', (e) => {
+      const ev = e as PointerEvent;
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      const svgRoot = root as unknown as SVGSVGElement;
+      const ctm = svgRoot.getScreenCTM();
+      if (!ctm) return;
+      const toSvg = (x: number, y: number) => new DOMPoint(x, y).matrixTransform(ctm.inverse());
+      const start = toSvg(ev.clientX, ev.clientY);
+      let dx = 0, dy = 0;
+      (group as unknown as Element).setPointerCapture?.(ev.pointerId);
+      const move = (m: Event) => {
+        const pm = m as PointerEvent;
+        const p = toSvg(pm.clientX, pm.clientY);
+        dx = p.x - start.x; dy = p.y - start.y;
+        group.setAttribute('transform', `translate(${dx},${dy})`);
+      };
+      const up = () => {
+        group.removeEventListener('pointermove', move);
+        group.removeEventListener('pointerup', up);
+        group.removeEventListener('pointercancel', up);
+        group.removeAttribute('transform');
+        if (Math.hypot(dx, dy) > 1) commit(dx / scale, -dy / scale);
+      };
+      group.addEventListener('pointermove', move);
+      group.addEventListener('pointerup', up);
+      group.addEventListener('pointercancel', up);
+    });
   }
 
   /** Glass block as a hatched band when its normal lies in the view plane; otherwise only a note. */
