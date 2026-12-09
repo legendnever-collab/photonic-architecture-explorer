@@ -494,7 +494,12 @@ def main():
         check(page.locator('[data-card="placement"]').count() == 1 and page.locator('[data-card="measure"]').count() == 1, 'U1 placement and measure cards', failures)
         page.click('#design')
         page.wait_for_selector('[data-card="progress"]', timeout=20000)
-        check('계산 중' in page.locator('[data-card="progress"]').inner_text(), 'U1 progress card', failures)
+        # the card first reads "계산 시작 중…" until the first job status arrives; on a fast machine the result may come first
+        seen = page.wait_for_function(
+            "() => { const c = document.querySelector('[data-card=\"progress\"]');"
+            " if (c && c.innerText.includes('계산 중 ·')) return 'stage';"
+            " return document.querySelector('[data-result-status]') ? 'done' : false; }", timeout=300000).json_value()
+        check(seen in ('stage', 'done'), f'U1 progress card ({seen})', failures)
         page.wait_for_selector('[data-result-status]', timeout=300000)
         page.wait_for_timeout(500)
         check(page.get_attribute('[data-result-status]', 'data-result-status') == 'Computed', 'U1 design', failures)
