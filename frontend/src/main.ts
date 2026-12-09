@@ -205,9 +205,16 @@ async function runDesign() {
   try {
     let job = await api.designStart(doc);
     store.set({ job });
+    let misses = 0;   // a lost status response (busy machine, sleeping laptop) is retried; the server keeps the job
     while (job.state === 'running') {
-      await new Promise((r) => window.setTimeout(r, 400));
-      job = await api.designStatus(job.job);
+      await new Promise((r) => window.setTimeout(r, misses ? Math.min(5000, 400 * 2 ** misses) : 400));
+      try {
+        job = await api.designStatus(job.job);
+        misses = 0;
+      } catch (e) {
+        if (++misses > 8) throw e;
+        continue;
+      }
       store.set({ job });
     }
     if (job.state === 'done' && job.result) {

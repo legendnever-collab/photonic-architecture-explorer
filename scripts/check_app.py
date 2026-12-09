@@ -96,9 +96,19 @@ def canvas_ink(page):
     }""")
 
 
-def design(page, timeout_s=240):
+def design(page, timeout_s=480):
+    """Run Design and wait for the result (S3 runs the P4 Lens Family, ~20–60 s; slow Windows runners take several times
+    longer). An error card or a timeout raises with the app state, so a CI log says what happened."""
     page.click('#design')
-    page.wait_for_selector('[data-result-status]', timeout=timeout_s * 1000)  # S3 runs the P4 Lens Family (~20–60 s)
+    state = "() => { const s = window.__paeStore.state; return JSON.stringify({busy: s.busy, error: s.error, job: s.job}); }"
+    try:
+        outcome = page.wait_for_function(
+            "() => document.querySelector('[data-result-status]') ? 'result'"
+            " : (!window.__paeStore.state.busy && window.__paeStore.state.error ? 'error' : false)", timeout=timeout_s * 1000).json_value()
+    except Exception as exc:
+        raise RuntimeError(f'design did not finish in {timeout_s} s: {page.evaluate(state)}') from exc
+    if outcome == 'error':
+        raise RuntimeError(f'design failed: {page.evaluate(state)}')
     page.wait_for_timeout(500)
     return page.get_attribute('[data-result-status]', 'data-result-status')
 

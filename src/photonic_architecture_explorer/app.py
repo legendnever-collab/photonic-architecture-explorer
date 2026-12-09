@@ -85,9 +85,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {'error': 'unknown job'})
             body = job.snapshot()
             if job.state in ('done', 'error', 'cancelled'):
-                body['result'] = job.result
+                body['result'] = job.result   # kept until MAX_JOBS newer jobs: a lost response can be read again
                 body['error'] = job.error
-                JOBS.pop(job.id, None)
             return self._send(200, body)
         if path == '/api/scenarios':
             return self._send(200, scenario_index())
@@ -170,7 +169,10 @@ def start_job(document):
             job.state = 'done'
         except progress.Cancelled:
             job.state = 'cancelled'
-        except Exception as exc:   # reported to the browser; the server keeps running
+        except Exception as exc:   # reported to the browser and the console; the server keeps running
+            import sys
+            import traceback
+            traceback.print_exc(file=sys.stderr)
             job.state, job.error = 'error', f'{type(exc).__name__}: {exc}'
         finally:
             job.finished = time.time()
